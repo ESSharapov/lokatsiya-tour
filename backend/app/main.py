@@ -327,3 +327,19 @@ def investor_view(data=Depends(investor_query)):
 @app.get('/api/export/investor/{page}.xlsx')
 def investor_export(data=Depends(investor_query)):
     return StreamingResponse(investor_workbook(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="lokatsiya-tour-investor-{data["page"]}.xlsx"','Cache-Control':'no-store'})
+
+from .researcher import researcher_data, researcher_workbook
+
+def researcher_query(page:str,city_ids:str='',category_ids:str='',object_ids:str='',platform_ids:str='',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),compare_from:date|None=None,compare_to:date|None=None,topic:str|None=None,characteristic:str|None=None,grain:str='month',db:DBSession=Depends(get_db),u:User=Depends(current_user)):
+    if u.role!='researcher':raise HTTPException(403,'Недоступно для роли')
+    try:ids=[[int(x) for x in s.split(',') if x] for s in (city_ids,category_ids,object_ids,platform_ids)]
+    except ValueError:raise HTTPException(422,'Неверный фильтр')
+    return dict(db=db,page=page,city_ids=ids[0],category_ids=ids[1],object_ids=ids[2],platform_ids=ids[3],date_from=date_from,date_to=date_to,compare_from=compare_from,compare_to=compare_to,topic=topic,characteristic=characteristic,grain=grain)
+
+@app.get('/api/researcher/{page}')
+def researcher_view(params=Depends(researcher_query)):
+    return researcher_data(**params)
+
+@app.get('/api/export/researcher/{page}.xlsx')
+def researcher_export(params=Depends(researcher_query)):
+    return StreamingResponse(researcher_workbook(researcher_data(**params,raw=True)),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="lokatsiya-tour-researcher-{params["page"]}.xlsx"','Cache-Control':'no-store'})

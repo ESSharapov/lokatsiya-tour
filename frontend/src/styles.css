@@ -31,3 +31,5 @@
 
 /* Iteration 22: compact comparative KPI cards and readable labels. */
 .investor-page .dynamics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.investor-page .dynamics-grid>*{min-width:0}.investor-kpi-pair{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}.investor-kpi-pair>div{flex:1;min-width:80px}.investor-kpi-pair span{display:block;color:#64748b;font-size:11px;overflow-wrap:anywhere;line-height:1.35}.investor-kpi-pair b{display:block;font-size:clamp(17px,1.8vw,25px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin-top:4px}.investor-page .government-table td:nth-last-child(-n+2){overflow-wrap:anywhere}.investor-page .government-table td{font-variant-numeric:tabular-nums}@media(max-width:1050px){.investor-page .dynamics-grid{grid-template-columns:1fr}}
+
+.investor-season-pair{align-items:stretch}.researcher-page .dynamics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.researcher-page .dynamics-grid>*{min-width:0}@media(max-width:1050px){.researcher-page .dynamics-grid{grid-template-columns:1fr}}

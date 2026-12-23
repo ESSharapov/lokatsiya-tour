@@ -315,3 +315,54 @@ def test_investor_potential_and_export():
     r=client.get('/api/export/investor/potential.xlsx');assert r.status_code==200,r.text
     w=load_workbook(io.BytesIO(r.content),read_only=True);assert w['Матрица интереса'].max_row==51 and w['Характеристики'].max_row==len(d['aspects'])+1
     client.post('/api/auth/logout')
+
+
+def test_researcher_structure_and_platforms():
+    assert client.post('/api/auth/login',json={'email':'investor@example.com','password':'x'}).status_code==200
+    assert client.get('/api/researcher/interest-structure').status_code==403
+    client.post('/api/auth/logout')
+    assert client.post('/api/auth/register',json={'email':'researcher@example.com','password':'x','role':'researcher'}).status_code==201
+    assert client.post('/api/auth/login',json={'email':'researcher@example.com','password':'x'}).status_code==200
+    assert [r['id'] for r in client.get('/api/navigation').json()]==['interest_structure','territory_compare','perception_change']
+    r=client.get('/api/researcher/interest-structure');assert r.status_code==200,r.text
+    a=r.json()['a'];assert a['kpi']['reviews']==1692 and a['kpi']['ratings']==223073 and a['kpi']['objects']==50
+    assert sum(x['count'] or 0 for x in a['trend'])==1692
+    assert sum(x['details'] for x in a['sample'])==a['kpi']['details']
+    assert all(x['count']<=1692 for x in a['themes'])
+    p=client.get('/api/researcher/interest-structure?platform_ids=1&grain=quarter').json()['a'];assert len(p['periods'])==4 and p['kpi']['ratings']==223073 and p['kpi']['reviews']<=1692
+    assert sum(x['count'] or 0 for x in p['trend'])==p['kpi']['reviews']
+    assert client.get('/api/researcher/interest-structure?platform_ids=9999').status_code==422
+    r=client.get('/api/export/researcher/interest-structure.xlsx?platform_ids=1&grain=quarter');assert r.status_code==200,r.text
+    w=load_workbook(io.BytesIO(r.content),read_only=True);assert w['Отзывы'].max_row==p['kpi']['reviews']+1 and w['Тематические записи'].max_row==p['kpi']['details']+1
+    assert all(row[4]==1 for row in w['Отзывы'].iter_rows(min_row=2,values_only=True))
+    client.post('/api/auth/logout')
+
+
+def test_researcher_territories_and_lorenz():
+    from app.researcher import lorenz
+    assert lorenz([10,10])[0]==0 and lorenz([0,10])[0]==.5 and lorenz([10])[0] is None
+    assert client.post('/api/auth/login',json={'email':'researcher@example.com','password':'x'}).status_code==200
+    r=client.get('/api/researcher/territory-compare');assert r.status_code==200,r.text
+    d=r.json();assert len(d['matrix'])==50 and len(d['a']['cities'])==23
+    assert sum(c['ratings'] for c in d['a']['cities'])==223073
+    assert all(c['points'][0]==[0,0] and c['points'][-1]==[100,100] and 0<=c['gini']<1 for c in d['curves'] if c['gini'] is not None)
+    r=client.get('/api/export/researcher/territory-compare.xlsx?city_ids=1');assert r.status_code==200,r.text
+    w=load_workbook(io.BytesIO(r.content),read_only=True);assert w['Матрица'].max_row==51 and 'Лоренц' in w.sheetnames
+    client.post('/api/auth/logout')
+
+
+def test_researcher_perception_and_balance():
+    assert client.post('/api/auth/login',json={'email':'researcher@example.com','password':'x'}).status_code==200
+    q='?compare_from=2024-01-01&compare_to=2024-12-31&grain=year&platform_ids=1'
+    r=client.get('/api/researcher/perception-change'+q);assert r.status_code==200,r.text
+    d=r.json();a=d['a'];assert d['b'] and a['aspects']
+    for i,x in enumerate(a['aspects']):
+        assert x['balance']==round(100*(x['positive']-x['negative'])/x['total'],2)
+        assert a['balances'][i]['values']==[x['balance']]
+    for x in d['comparison']:
+        if x['delta_pp'] is not None:assert abs(x['delta_pp']-(x['b_positive_percent']-x['a_positive_percent']))<=.02
+    assert client.get('/api/researcher/perception-change?compare_from=2024-01-01').status_code==422
+    r=client.get('/api/export/researcher/perception-change.xlsx'+q);assert r.status_code==200,r.text
+    w=load_workbook(io.BytesIO(r.content),read_only=True);assert w['Отзывы'].max_row==a['kpi']['reviews']+d['b']['kpi']['reviews']+1
+    assert w['Изменение позитива'].max_row==len(d['comparison'])+1
+    client.post('/api/auth/logout')
