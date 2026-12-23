@@ -10,6 +10,25 @@ const ROLES = [
   'Аналитик предметной области'
 ] as const
 
+const ROLE_HINTS: Record<string, { audience: string; questions: string[] }> = {
+  'Аналитик туристической организации': {
+    audience: 'Для туроператоров, туристических организаций и специалистов, работающих с туристическими направлениями.',
+    questions: ['Какие туристические объекты наиболее популярны?', 'Как меняется туристический интерес по сезонам?', 'Что посетителям нравится и не нравится?', 'Как сравниваются туристические территории?']
+  },
+  'Специалист органа власти': {
+    audience: 'Для сотрудников органов власти и организаций, отвечающих за развитие туризма и территорий.',
+    questions: ['Какие территории нуждаются во внимании?', 'Какие инфраструктурные проблемы чаще отмечают туристы?', 'Как меняются показатели территорий?', 'Где заметны сезонные колебания?']
+  },
+  'Инвестор/девелопер': {
+    audience: 'Для инвесторов, девелоперов и команд, оценивающих перспективность туристических локаций.',
+    questions: ['Какие локации перспективны для развития?', 'Где наблюдается устойчивый туристический интерес?', 'Какими характеристиками обладают локации?', 'Какие направления развития стоит дополнительно изучить?']
+  },
+  'Аналитик предметной области': {
+    audience: 'Для исследователей, аналитиков и специалистов, работающих с туристическими данными.',
+    questions: ['Какие объекты и территории представлены в выборке?', 'Насколько полно представлены данные?', 'Как сравнивать территории и периоды?', 'Какие данные доступны для последующего анализа?']
+  }
+}
+
 type User = { id: number; email: string; role: string }
 type Tab = { id: string; label: string; view: 'objects' | 'placeholder' }
 type Navigation = { role: string; tabs: Tab[] }
@@ -30,7 +49,7 @@ function App() {
   const [user, setUser] = useState<User | null>(null)
   const [checking, setChecking] = useState(true)
   const [screen, setScreen] = useState<Screen>('login')
-  const [role, setRole] = useState<string>(ROLES[0])
+  const [role, setRole] = useState<string>('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -60,13 +79,14 @@ function App() {
   }, [user])
 
   function switchScreen(next: Screen) {
-    setScreen(next); setPassword(''); setError(''); setNotice('')
+    setScreen(next); setRole(''); setPassword(''); setError(''); setNotice('')
   }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setError(''); setNotice(''); setBusy(true)
     try {
       if (screen === 'register') {
+        if (!role) { setError('Выберите роль'); return }
         await api<User>('/api/auth/register', { method: 'POST', body: JSON.stringify({ role, email, password }) })
         setPassword(''); setScreen('login'); setNotice('Аккаунт создан. Теперь войдите.')
       } else {
@@ -91,7 +111,7 @@ function App() {
   if (user) {
     const selected = nav?.tabs.find(t => t.id === activeTab)
     return <main className="dashboard">
-      <header className="topbar"><div><strong>Локация Тур</strong><small>Пилотная версия · Итерация 4</small></div>
+      <header className="topbar"><div><strong>Локация Тур</strong><small>Пилотная версия · Итерация 5</small></div>
         <div className="account"><div className="account-ident"><span>{user.email}</span><small>{user.role}</small></div><button className="secondary" disabled={busy} onClick={logout}>Выйти</button></div>
       </header>
       <section className="workspace">
@@ -114,20 +134,41 @@ function App() {
     </main>
   }
 
-  return <main className="center"><section className="auth">
-    <div className="brand">Локация <span>Тур</span></div>
-    <p className="subtitle">Аналитика туристических объектов</p>
-    <h1>{screen === 'login' ? 'Вход в приложение' : 'Регистрация'}</h1>
-    <form onSubmit={submit}>
-      {screen === 'register' && <label>Роль<select value={role} onChange={e => setRole(e.target.value)}>{ROLES.map(r => <option key={r} value={r}>{r}</option>)}</select></label>}
-      <label>Электронная почта<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="name@example.com" /></label>
-      <label>Пароль<input type="password" autoComplete={screen === 'register' ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} required placeholder="Введите пароль" /></label>
-      {notice && <p className="notice" role="status">{notice}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy} type="submit">{busy ? 'Проверка…' : screen === 'login' ? 'Войти' : 'Зарегистрироваться'}</button>
-    </form>
-    <p className="switch">{screen === 'login' ? 'Нет аккаунта?' : 'Уже зарегистрированы?'} <button className="link" onClick={() => switchScreen(screen === 'login' ? 'register' : 'login')}>{screen === 'login' ? 'Создать аккаунт' : 'Войти'}</button></p>
-  </section></main>
+  const hint = screen === 'register' && role ? ROLE_HINTS[role] : undefined
+  return <main className="auth-page">
+    <div className={`auth-layout ${screen === 'register' ? 'is-register' : 'is-login'} ${hint ? 'has-hint' : ''}`}>
+      <section className="auth" aria-label={screen === 'login' ? 'Вход' : 'Регистрация'}>
+        <div className="brand">Локация <span>Тур</span></div>
+        <p className="subtitle">Аналитика туристических объектов</p>
+        <h1>{screen === 'login' ? 'Вход в приложение' : 'Регистрация'}</h1>
+        <form onSubmit={submit}>
+          {screen === 'register' && <label>Роль
+            <select value={role} onChange={e => setRole(e.target.value)} required>
+              <option value="" disabled>Выберите роль</option>
+              {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+            </select>
+          </label>}
+          <label>Электронная почта<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="name@example.com" /></label>
+          <label>Пароль<input type="password" autoComplete={screen === 'register' ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} required placeholder="Введите пароль" /></label>
+          {notice && <p className="notice" role="status">{notice}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="primary" disabled={busy} type="submit">{busy ? 'Проверка…' : screen === 'login' ? 'Войти' : 'Зарегистрироваться'}</button>
+        </form>
+        <p className="switch">{screen === 'login' ? 'Нет аккаунта?' : 'Уже зарегистрированы?'} <button type="button" className="link" onClick={() => switchScreen(screen === 'login' ? 'register' : 'login')}>{screen === 'login' ? 'Создать аккаунт' : 'Войти'}</button></p>
+      </section>
+      {screen === 'register' && <aside className={`role-hint ${hint ? 'role-hint-visible' : ''}`} aria-hidden={!hint} aria-live="polite">
+        {hint && <div className="role-hint-content" key={role}>
+          <div className="hint-eyebrow">О выбранной роли</div>
+          <h2>{role}</h2>
+          <h3>Кому подходит</h3>
+          <p>{hint.audience}</p>
+          <h3>На какие вопросы поможет ответить приложение</h3>
+          <ul>{hint.questions.map(q => <li key={q}>{q}</li>)}</ul>
+          <p className="hint-note">Аналитические разделы будут наполняться постепенно.</p>
+        </div>}
+      </aside>}
+    </div>
+  </main>
 }
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)
