@@ -1,0 +1,61 @@
+name: lokatsiya-tour-production
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tour}
+      POSTGRES_USER: ${POSTGRES_USER:-tour}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      retries: 20
+    networks: [database]
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_USER: ${POSTGRES_USER:-tour}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-tour}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+      COOKIE_SECURE: '1'
+      TOUR_PRODUCTION: '1'
+      TOUR_ALLOWED_ORIGINS: https://${TOUR_DOMAIN:?Set TOUR_DOMAIN}
+    networks: [database, app]
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    networks: [app, edge]
+  gateway:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [frontend]
+    environment:
+      TOUR_DOMAIN: ${TOUR_DOMAIN:?Set TOUR_DOMAIN}
+      PILOT_ALLOWED_IPS: ${PILOT_ALLOWED_IPS:?Set PILOT_ALLOWED_IPS}
+    ports: ['80:80', '443:443']
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+networks:
+  database:
+    internal: true
+  app:
+    internal: true
+  edge: {}
+volumes:
+  db_data:
+    name: ${TOUR_DB_VOLUME:-lokatsiya-tour-production-db-v1}
+  caddy_data: {}
+  caddy_config: {}

@@ -94,7 +94,7 @@ export function OverviewPage(){
  </div>
 }
 function App(){
- const [user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[nav,setNav]=useState<NavItem[]>([]),[tab,setTab]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[profileOpen,setProfileOpen]=useState(false),[resetVersion,setResetVersion]=useState(0),[help,setHelp]=useState<'help'|'data'|null>(null),[preview,setPreview]=useState<string|null>(null),[navError,setNavError]=useState('');
+ const [user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[nav,setNav]=useState<NavItem[]>([]),[tab,setTab]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[profileOpen,setProfileOpen]=useState(false),[resetVersion,setResetVersion]=useState(0),[help,setHelp]=useState<'help'|'data'|'about'|null>(null),[preview,setPreview]=useState<string|null>(null),[navError,setNavError]=useState('');
  useEffect(()=>{api<User>('/auth/me').then(setUser).catch(()=>{}).finally(()=>setLoading(false))},[]);
  useEffect(()=>{if(!user)return;let active=true;setNavError('');api<NavItem[]>('/navigation'+(preview?'?preview='+encodeURIComponent(preview):'')).then(x=>{if(active){setNav(x);setTab(t=>x.some(y=>y.id===t)?t:(x[0]?.id||''))}}).catch(e=>{if(active)setNavError(e.message)});return()=>{active=false}},[user,preview]);
  async function logout(){await api('/auth/logout',{method:'POST'}).catch(()=>{});setUser(null);setNav([]);setTab('');setHelp(null);setPreview(null)}
@@ -107,7 +107,7 @@ function App(){
    <div className="brand"><img src="/logo.png" alt=""/><strong>Локация<br/>Тур</strong><button className="mobile-close" onClick={()=>setMobileMenu(false)}><X/></button></div>
    <div className="role-area"><button className="role-button" onClick={()=>setProfileOpen(v=>!v)}><UserRound size={23}/><span>{viewName}</span><ChevronDown size={16}/></button>{profileOpen&&<div className="account-menu"><small>{user.email}</small><button onClick={logout}><LogOut size={16}/> Выйти</button></div>}</div>
    <nav className="sidebar-nav">{nav.map(t=><button key={t.id} className={'nav-link '+(tab===t.id?'active':'')} onClick={()=>{setTab(t.id);setMobileMenu(false)}}><NavIcon icon={t.icon}/><span>{t.title}</span></button>)}</nav>
-   <div className="sidebar-footer"><button onClick={()=>{setHelp('help');setMobileMenu(false)}}><BookOpen size={16}/> Справка</button><button onClick={()=>{setHelp('data');setMobileMenu(false)}}><Database size={16}/> О данных</button><button onClick={logout}><LogOut size={16}/> Выход</button></div>
+   <div className="sidebar-footer"><button onClick={()=>{setHelp('help');setMobileMenu(false)}}><BookOpen size={16}/> Справка</button><button onClick={()=>{setHelp('data');setMobileMenu(false)}}><Database size={16}/> О данных</button><button onClick={()=>{setHelp('about');setMobileMenu(false)}}><BookOpen size={16}/> О системе</button><button onClick={logout}><LogOut size={16}/> Выход</button></div>
   </aside>
   {mobileMenu&&<button className="mobile-shade" aria-label="Закрыть меню" onClick={()=>setMobileMenu(false)}/>}
   <main className="workspace"><div className="mobile-header"><button onClick={()=>setMobileMenu(true)} aria-label="Открыть меню"><Menu/></button><img src="/logo.png" alt=""/><strong>Локация Тур</strong></div>

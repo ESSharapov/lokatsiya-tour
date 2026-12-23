@@ -1,0 +1,16 @@
+{$TOUR_DOMAIN} {
+    @pilot remote_ip {$PILOT_ALLOWED_IPS}
+    handle @pilot {
+        reverse_proxy frontend:8080
+    }
+    handle {
+        respond "Private pilot: access restricted" 403
+    }
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        -Server
+    }
+}

@@ -1,62 +1,62 @@
 {
   "objects-topics": {
-    "api_ms": 62.3,
-    "excel_ms": 90.9,
-    "xlsx_bytes": 21694
+    "api_ms": 44.0,
+    "excel_ms": 69.3,
+    "xlsx_bytes": 21691
   },
   "territory-dynamics": {
-    "api_ms": 272.7,
-    "excel_ms": 51.1,
-    "xlsx_bytes": 8348
+    "api_ms": 206.6,
+    "excel_ms": 38.4,
+    "xlsx_bytes": 8346
   },
   "problems-perception": {
-    "api_ms": 73.9,
-    "excel_ms": 143.2,
-    "xlsx_bytes": 22895
+    "api_ms": 46.4,
+    "excel_ms": 72.0,
+    "xlsx_bytes": 22892
   },
   "government/interest-geography": {
-    "api_ms": 64.5,
-    "excel_ms": 76.4,
-    "xlsx_bytes": 17825
+    "api_ms": 23.6,
+    "excel_ms": 43.8,
+    "xlsx_bytes": 17823
   },
   "government/priorities": {
-    "api_ms": 75.6,
-    "excel_ms": 158.2,
-    "xlsx_bytes": 36620
+    "api_ms": 56.4,
+    "excel_ms": 104.8,
+    "xlsx_bytes": 36618
   },
   "government/sentiment-seasons": {
-    "api_ms": 126.7,
-    "excel_ms": 116.8,
-    "xlsx_bytes": 16896
+    "api_ms": 52.8,
+    "excel_ms": 63.6,
+    "xlsx_bytes": 16894
   },
   "investor/location-trends": {
-    "api_ms": 63.7,
-    "excel_ms": 101.6,
-    "xlsx_bytes": 13329
+    "api_ms": 41.6,
+    "excel_ms": 66.4,
+    "xlsx_bytes": 13327
   },
   "investor/object-seasons": {
-    "api_ms": 28.6,
-    "excel_ms": 124.4,
-    "xlsx_bytes": 22663
+    "api_ms": 16.9,
+    "excel_ms": 92.3,
+    "xlsx_bytes": 22661
   },
   "investor/potential": {
-    "api_ms": 95.2,
-    "excel_ms": 223.5,
-    "xlsx_bytes": 26745
+    "api_ms": 62.3,
+    "excel_ms": 205.5,
+    "xlsx_bytes": 26743
   },
   "researcher/territory-compare": {
-    "api_ms": 347.3,
-    "excel_ms": 2443.3,
+    "api_ms": 286.3,
+    "excel_ms": 2451.4,
     "xlsx_bytes": 612689
   },
   "researcher/interest-structure": {
-    "api_ms": 109.2,
-    "excel_ms": 3579.8,
-    "xlsx_bytes": 605465
+    "api_ms": 88.0,
+    "excel_ms": 2154.5,
+    "xlsx_bytes": 605464
   },
   "researcher/perception-change": {
-    "api_ms": 154.3,
-    "excel_ms": 2653.9,
-    "xlsx_bytes": 605465
+    "api_ms": 125.3,
+    "excel_ms": 2086.0,
+    "xlsx_bytes": 605464
   }
 }

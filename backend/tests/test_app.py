@@ -420,7 +420,7 @@ def test_admin_bootstrap_and_preview(monkeypatch):
         assert c.get('/api/export/investor/location-trends.xlsx').status_code==200
         assert c.get('/api/export/researcher/territory-compare.xlsx').status_code==200
         assert c.get('/api/auth/me').json()['role']=='admin'
-        overview=c.get('/api/admin/overview').json(); assert overview['version']=='27.0-rc' and overview['updated_at']
+        overview=c.get('/api/admin/overview').json(); assert overview['version']=='1.0.0' and overview['updated_at']
 
 
 def test_admin_import_backup_and_restore():

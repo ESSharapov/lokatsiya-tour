@@ -39,7 +39,8 @@ ROLE_NAMES = {
     'investor': 'Инвестор/девелопер',
     'researcher': 'Аналитик предметной области',
 }
-app = FastAPI(title='Локация Тур API', version='27.0-rc')
+PRODUCTION = os.getenv('TOUR_PRODUCTION') == '1'
+app = FastAPI(title='Локация Тур API', version='1.0.0', docs_url=None if PRODUCTION else '/docs', redoc_url=None if PRODUCTION else '/redoc', openapi_url=None if PRODUCTION else '/openapi.json')
 @app.middleware('http')
 async def response_security_headers(request: Request, call_next):
     path = request.scope.get('path', '')
@@ -48,6 +49,7 @@ async def response_security_headers(request: Request, call_next):
     if path.startswith('/api/') and request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
         origin = request.headers.get('origin')
         allowed = {'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:8000', 'http://127.0.0.1:8000'}
+        if PRODUCTION: allowed.clear()
         allowed.update(x.strip() for x in os.getenv('TOUR_ALLOWED_ORIGINS', '').split(',') if x.strip())
         if origin is not None and origin not in allowed:
             response = JSONResponse({'detail':'Недопустимый источник запроса'}, status_code=403)
