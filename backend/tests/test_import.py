@@ -15,8 +15,8 @@ from app.models import Category, City, ObjectDetail, TouristObject
 
 
 def test_source_and_idempotent_import():
-    cities, categories, objects, details = parse_data()
-    assert tuple(map(len, (cities, categories, objects, details))) == (24, 6, 50, 50)
+    cities, categories, objects, details, platforms, reviews = parse_data()
+    assert tuple(map(len, (cities, categories, objects, details, platforms, reviews))) == (24, 6, 50, 50, 3, 4524)
     assert sum(d.rating_count for d in details) == 223073
     assert import_all()['objects'] == 50
     assert import_all()['objects'] == 50

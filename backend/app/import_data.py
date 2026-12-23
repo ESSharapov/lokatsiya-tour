@@ -1,10 +1,10 @@
-"""Import the four CSV tables needed for iteration 2. Usage: python -m app.import_data."""
+"""Import source CSV tables in foreign-key-safe order. Usage: python -m app.import_data."""
 import csv
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from sqlalchemy import inspect
 from .db import Base, SessionLocal, engine
-from .models import Category, City, ObjectDetail, TouristObject
+from .models import Category, City, ObjectDetail, TouristObject, Platform, Review
 
 DATA = Path(__file__).resolve().parents[1] / 'data'
 
@@ -36,24 +36,37 @@ def parse_data():
         raise ValueError('Некорректная ссылка на справочник города/категории')
     if {d.object_id for d in details} != object_ids:
         raise ValueError('Состав object_detail не совпадает с objects')
-    return cities, categories, objects, details
+    platforms = [Platform(id=int(r['platform_id']), name=r['platform_name']) for r in rows('platforms.csv')]
+    reviews = [Review(object_id=int(r['object_id']), review_id=int(r['review_id']),
+               platform_id=int(r['platform_id']), rating=int(r['review_rating']),
+               published_at=datetime.strptime(r['datetime'], '%d.%m.%Y').date(),
+               text=r['review_text'], sentiment=r['semantic_type']) for r in rows('reviews.csv')]
+    unique(platforms, lambda x: x.id, 'platforms')
+    unique(reviews, lambda x: (x.object_id, x.review_id), 'reviews composite key')
+    platform_ids = {p.id for p in platforms}
+    if any(r.object_id not in object_ids or r.platform_id not in platform_ids for r in reviews):
+        raise ValueError('Некорректная ссылка reviews на объекты или платформы')
+    return cities, categories, objects, details, platforms, reviews
 
 def import_all():
-    cities, categories, objects, details = parse_data()  # validate before changing DB
+    cities, categories, objects, details, platforms, reviews = parse_data()  # validate before changing DB
     Base.metadata.create_all(bind=engine)
     with SessionLocal.begin() as db:
         # Upsert by primary key; do not touch users/sessions. All changes one transaction.
-        for items in (cities, categories, objects, details):
+        for items in (cities, categories, objects, details, platforms, reviews):
             for item in items:
-                existing = db.get(type(item), item.id if hasattr(item,'id') else item.object_id)
+                existing = db.get(type(item), (item.object_id, item.review_id) if isinstance(item, Review) else item.id if hasattr(item,'id') else item.object_id)
                 if existing is None:
                     db.add(item)
                 else:
                     for attribute in inspect(type(item)).column_attrs:
                         if not any(column.primary_key for column in attribute.columns):
                             setattr(existing, attribute.key, getattr(item, attribute.key))
-        db.flush()
-    return {'cities': len(cities), 'categories': len(categories), 'objects': len(objects), 'details': len(details)}
+            # Persist this dependency level before inserting rows that reference it.
+            # Without this flush, SQLAlchemy may INSERT reviews before tourist_objects
+            # because Review has no mapped relationship to TouristObject.
+            db.flush()
+    return {'cities': len(cities), 'categories': len(categories), 'objects': len(objects), 'details': len(details), 'platforms': len(platforms), 'reviews': len(reviews)}
 
 if __name__ == '__main__':
     print(import_all())

@@ -56,3 +56,20 @@ class ObjectDetail(Base):
     ta_index: Mapped[float] = mapped_column(Float, nullable=False)
     a5a_category: Mapped[str] = mapped_column(String(20), nullable=False)
     object: Mapped[TouristObject] = relationship(back_populates='detail')
+
+
+class Platform(Base):
+    __tablename__ = 'platforms'
+    id: Mapped[int] = mapped_column('platform_id', Integer, primary_key=True)
+    name: Mapped[str] = mapped_column('platform_name', String(100), nullable=False)
+
+class Review(Base):
+    __tablename__ = 'reviews'
+    # review_id is only unique WITHIN its object.
+    object_id: Mapped[int] = mapped_column(ForeignKey('tourist_objects.object_id'), primary_key=True)
+    review_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    platform_id: Mapped[int] = mapped_column(ForeignKey('platforms.platform_id'), index=True)
+    rating: Mapped[int] = mapped_column(Integer, nullable=False)
+    published_at: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    text: Mapped[str] = mapped_column(String(10000), nullable=False, default='')
+    sentiment: Mapped[str] = mapped_column(String(60), nullable=False, default='')

@@ -33,6 +33,16 @@ type User = { id: number; email: string; role: string }
 type Tab = { id: string; label: string; view: 'objects' | 'placeholder' }
 type Navigation = { role: string; tabs: Tab[] }
 type Screen = 'login' | 'register'
+function TabIcon({ index }: { index: number }) {
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+  const shapes = [
+    <><path d="M4 20V12M10 20V7M16 20V4M22 20V10"/></>,
+    <><path d="m3 17 6-6 4 3 8-9"/><path d="M16 5h5v5"/></>,
+    <><path d="M20 17a3 3 0 0 1-3 3H8l-5 2v-5a3 3 0 0 1-1-2V7a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v7a3 3 0 0 1-2 3Z"/></>,
+    <><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></>,
+  ]
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" {...common}>{shapes[index % shapes.length]}</svg>
+}
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...init })
@@ -111,7 +121,7 @@ function App() {
   if (user) {
     const selected = nav?.tabs.find(t => t.id === activeTab)
     return <main className="dashboard">
-      <header className="topbar"><div><strong>Локация Тур</strong><small>Пилотная версия · Итерация 6</small></div>
+      <header className="topbar"><div className="brand-row"><img src="/lokatsiya-logo.png" alt="" className="brand-logo"/><div><strong>Локация <span className="brand-highlight">Тур</span></strong><small>Аналитика туристических объектов</small></div></div>
         <div className="account"><div className="account-ident"><span>{user.email}</span><small>{user.role}</small></div><button className="secondary" disabled={busy} onClick={logout}>Выйти</button></div>
       </header>
       <section className="workspace">
@@ -123,10 +133,10 @@ function App() {
               className={tab.id === activeTab ? 'tab active' : 'tab'}
               aria-current={tab.id === activeTab ? 'page' : undefined}
               aria-label={`${tab.label}, вкладка ${index + 1}`}
-              onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}
+              onClick={() => setActiveTab(tab.id)}><span className="tab-icon"><TabIcon index={index} /></span>{tab.label}</button>)}
           </nav>
           {selected?.view === 'objects' ? <Overview /> : <section className="tabcontent">
-            <h1>{selected?.label}</h1><div className="placeholder">Раздел пока пустой. Аналитические компоненты будут добавлены в следующих итерациях.</div>
+            <div className="placeholder">Раздел пока пустой. Аналитические компоненты будут добавлены в следующих итерациях.</div>
           </section>}
         </>}
         {error && <p className="error" role="alert">{error}</p>}
@@ -148,7 +158,7 @@ function App() {
         </div>}
       </aside>}
       <section className="auth" aria-label={screen === 'login' ? 'Вход' : 'Регистрация'}>
-        <div className="brand">Локация <span>Тур</span></div>
+        <div className="brand-row auth-brand"><img src="/lokatsiya-logo.png" alt="" className="brand-logo"/><div className="brand">Локация <span>Тур</span></div></div>
         <p className="subtitle">Аналитика туристических объектов</p>
         <h1>{screen === 'login' ? 'Вход в приложение' : 'Регистрация'}</h1>
         <form onSubmit={submit}>
