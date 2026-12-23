@@ -7,6 +7,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 import io
+from .excel_safety import save_literal_workbook
 from .models import City, Category, TouristObject
 from .analyst_pages import (all_objects, review_rows, detail_rows, valid_range, season_of,
     SEASONS, ASPECT_SENTIMENTS, all_time_interest_positive_matrix, matrix_quadrant)
@@ -126,4 +127,4 @@ def investor_workbook(data):
         for col in s.columns:s.column_dimensions[get_column_letter(col[0].column)].width=min(65,max(15,max(len(str(c.value or '')) for c in col)+2))
         for row in s.iter_rows(min_row=2):
             for c in row:c.alignment=Alignment(wrap_text=True,vertical='top')
-    out=io.BytesIO();wb.save(out);out.seek(0);return out
+    out=io.BytesIO();save_literal_workbook(wb,out);out.seek(0);return out

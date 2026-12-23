@@ -25,12 +25,13 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-    ports: ['8000:8000']
+      TOUR_ALLOWED_ORIGINS: ${TOUR_ALLOWED_ORIGINS:-}
+    ports: ['127.0.0.1:8000:8000']
   frontend:
     build: ./frontend
     restart: unless-stopped
     depends_on: [backend]
-    ports: ['5173:5173']
+    ports: ['127.0.0.1:5173:5173']
 volumes:
   tour_db_v15:
     name: ${TOUR_DB_VOLUME:-lokatsiya-tour-iteration-15_tour_db_v15}

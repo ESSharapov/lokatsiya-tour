@@ -10,6 +10,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlalchemy import select
+from .excel_safety import save_literal_workbook
 from .models import TouristObject, City, Category, ObjectDetail, Review, ReviewDetail
 
 INFRASTRUCTURE_TOPICS = {
@@ -180,7 +181,7 @@ def sentiment_data(db,city_id=None,object_id=None,object_ids=(),date_from=date(2
             xa=aa.get(name);xb=bb.get(name)
             comparison.append({'name':name,'a_negative_percent':xa['negative_percent'] if xa else None,
                                'b_negative_percent':xb['negative_percent'] if xb else None,
-                               'delta_pp':round(xb['negative_percent']-xa['negative_percent'],2) if xa and xb and xa['negative_percent'] is not None and xb['negative_percent'] is not None else None})
+                               'delta_pp':round(100*(xb['negative']/xb['total']-xa['negative']/xa['total']),2) if xa and xb and xa['negative_percent'] is not None and xb['negative_percent'] is not None else None})
     return {'filters':{'city_id':city_id,'object_id':object_id,'object_ids':list(object_ids),'date_from':str(date_from),'date_to':str(date_to),
                        'compare_from':str(compare_from) if compare_from else None,'compare_to':str(compare_to) if compare_to else None,'topic':topic,'characteristic':characteristic},
             'a':a,'b':b,'comparison':comparison,'interest_positive_matrix':all_time_interest_positive_matrix(db),'infra_topics':sorted(INFRASTRUCTURE_TOPICS),
@@ -233,4 +234,4 @@ def workbook(kind,data):
         for cell in ws[1]:cell.font=Font(color='FFFFFF',bold=True);cell.fill=PatternFill('solid',fgColor='BE3205')
         for col in ws.columns:
             ws.column_dimensions[get_column_letter(col[0].column)].width=min(60,max(15,max(len(str(c.value or '')) for c in col)+2))
-    buf=io.BytesIO();wb.save(buf);buf.seek(0);return buf
+    buf=io.BytesIO();save_literal_workbook(wb,buf);buf.seek(0);return buf

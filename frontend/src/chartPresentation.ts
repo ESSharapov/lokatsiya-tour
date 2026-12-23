@@ -1,4 +1,5 @@
 import {wrapLabel} from './comparisonUtils.ts';
+export function escapeTooltipText(value:unknown){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))}
 export const EMPTY_TEXT='Нет данных в выбранной выборке';
 export function contrastText(rgb:number[]){const c=rgb.map(v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4});const l=.2126*c[0]+.7152*c[1]+.0722*c[2];return l>.179?'#000000':'#FFFFFF'}
 export function blendedText(rgb:number[],alpha:number){return contrastText(rgb.map(v=>255+(v-255)*alpha))}

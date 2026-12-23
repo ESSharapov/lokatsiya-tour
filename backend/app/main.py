@@ -11,17 +11,20 @@ from typing import Optional
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
-from fastapi import FastAPI, Depends, HTTPException, Response, Cookie, Query
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, Depends, HTTPException, Response, Cookie, Query, Request
+from fastapi.responses import StreamingResponse, JSONResponse
+from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
-from .db import SessionLocal, Base, engine
+from .excel_safety import save_literal_workbook
+from .db import SessionLocal, Base, engine, ensure_query_indexes
 from .models import User, Session as AuthSession, City, Category, TouristObject, ObjectDetail, Platform, Review, ReviewDetail, UserBlock, AdminState, AdminEvent
 
 ROLE_TABS = {
@@ -36,7 +39,68 @@ ROLE_NAMES = {
     'investor': 'Инвестор/девелопер',
     'researcher': 'Аналитик предметной области',
 }
-app = FastAPI(title='Локация Тур API', version='26.0')
+app = FastAPI(title='Локация Тур API', version='27.0-rc')
+@app.middleware('http')
+async def response_security_headers(request: Request, call_next):
+    path = request.scope.get('path', '')
+    response = None
+    body_exceeded = False
+    if path.startswith('/api/') and request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+        origin = request.headers.get('origin')
+        allowed = {'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:8000', 'http://127.0.0.1:8000'}
+        allowed.update(x.strip() for x in os.getenv('TOUR_ALLOWED_ORIGINS', '').split(',') if x.strip())
+        if origin is not None and origin not in allowed:
+            response = JSONResponse({'detail':'Недопустимый источник запроса'}, status_code=403)
+        upload = path.rstrip('/') == '/api/admin/data/import'
+        limit = 176 * 1024 * 1024 if upload else 64 * 1024
+        raw_length = request.headers.get('content-length')
+        if response is None and raw_length is not None:
+            try:
+                length = int(raw_length)
+                if length < 0: raise ValueError()
+            except ValueError:
+                response = JSONResponse({'detail':'Некорректный Content-Length'}, status_code=400)
+            else:
+                if length > limit:
+                    response = JSONResponse({'detail':'Превышен допустимый размер запроса'}, status_code=413)
+        if response is None and upload:
+            def check_upload_auth():
+                with SessionLocal() as db:
+                    user = current_user(request.cookies.get(COOKIE), db)
+                    if user.role != 'admin': raise HTTPException(403, 'Требуются права администратора')
+            try:
+                await run_in_threadpool(check_upload_auth)
+            except HTTPException as exc:
+                response = JSONResponse({'detail':exc.detail}, status_code=exc.status_code)
+            if response is None and request.headers.get('content-type','').split(';',1)[0].strip().lower() != 'multipart/form-data':
+                response = JSONResponse({'detail':'Требуется multipart/form-data'}, status_code=415)
+        # Bound actual streamed bytes too; do not rely solely on Content-Length.
+        if response is None:
+            receive = request._receive
+            received = 0
+            async def limited_receive():
+                nonlocal received, body_exceeded
+                message = await receive()
+                if message['type'] == 'http.request':
+                    received += len(message.get('body', b''))
+                    if received > limit:
+                        body_exceeded = True
+                        raise HTTPException(413, 'Превышен допустимый размер запроса')
+                return message
+            request._receive = limited_receive
+    if response is None:
+        try:
+            response = await call_next(request)
+        except Exception:
+            if not body_exceeded:
+                raise
+        if body_exceeded:
+            response = JSONResponse({'detail':'Превышен допустимый размер запроса'}, status_code=413)
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    if path.startswith('/api/'):
+        response.headers.setdefault('Cache-Control', 'no-store')
+    return response
+
 PH = PasswordHasher()
 COOKIE = 'tour_session'
 GEOFILE = Path(__file__).resolve().parent.parent/'data'/'sverdlovskaya_oblast.csv'
@@ -44,6 +108,7 @@ GEOFILE = Path(__file__).resolve().parent.parent/'data'/'sverdlovskaya_oblast.cs
 @app.on_event('startup')
 def init_db():
     Base.metadata.create_all(engine)
+    ensure_query_indexes()
     from .admin import bootstrap_admin
     bootstrap_admin()
 
@@ -89,8 +154,9 @@ def register(payload: Registration, db: DBSession=Depends(get_db)):
     email = payload.email.strip().lower()
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
         raise HTTPException(422, 'Неверный формат email')
-    if not payload.password:
-        raise HTTPException(422, 'Введите пароль')
+    if not payload.password or len(payload.password)>1024:
+        raise HTTPException(422, 'Введите пароль длиной до 1024 символов')
+    if len(email)>320: raise HTTPException(422, 'Слишком длинный email')
     if payload.role not in ROLE_NAMES:
         raise HTTPException(422, 'Выберите роль')
     if db.scalar(select(User).where(func.lower(User.email)==email)):
@@ -98,11 +164,17 @@ def register(payload: Registration, db: DBSession=Depends(get_db)):
     u = User(email=email, password_hash=PH.hash(payload.password), role=payload.role)
     db.add(u)
     db.add(AdminEvent(actor=email,action='Регистрация пользователя',status='Успешно',detail=payload.role))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, 'Такой email уже зарегистрирован')
     return {'message':'Аккаунт создан. Теперь войдите.'}
 
 @app.post('/api/auth/login')
 def login(payload: Credentials, response: Response, db: DBSession=Depends(get_db)):
+    if len(payload.password)>1024 or len(payload.email)>320:
+        raise HTTPException(401, 'Неверный email или пароль')
     u = db.scalar(select(User).where(func.lower(User.email)==payload.email.strip().lower()))
     if not u or db.get(UserBlock, u.id):
         raise HTTPException(401, 'Неверный email или пароль')
@@ -232,7 +304,7 @@ def make_excel(data, city_name, object_name, platform_name):
             for cell in row:
                 cell.font=Font(name='Aptos',size=10,color='253047')
                 cell.alignment=Alignment(vertical='top',wrap_text=True)
-    buf=io.BytesIO(); wb.save(buf); buf.seek(0)
+    buf=io.BytesIO(); save_literal_workbook(wb,buf); buf.seek(0)
     return buf
 
 @app.get('/api/export/overview.xlsx')

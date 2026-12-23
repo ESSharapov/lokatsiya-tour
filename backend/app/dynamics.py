@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
+from .excel_safety import save_literal_workbook
 from .models import Review, ReviewDetail, TouristObject, City
 
 router = APIRouter()
@@ -142,4 +143,4 @@ def make_dynamics_workbook(data):
         for col in ws.columns:
             letter=get_column_letter(col[0].column)
             ws.column_dimensions[letter].width=min(max(16,max(len(str(c.value or '')) for c in col)+2),65)
-    stream=io.BytesIO();wb.save(stream);stream.seek(0);return stream
+    stream=io.BytesIO();save_literal_workbook(wb,stream);stream.seek(0);return stream

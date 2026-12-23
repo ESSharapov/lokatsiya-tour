@@ -1,0 +1,62 @@
+{
+  "objects-topics": {
+    "api_ms": 62.3,
+    "excel_ms": 90.9,
+    "xlsx_bytes": 21694
+  },
+  "territory-dynamics": {
+    "api_ms": 272.7,
+    "excel_ms": 51.1,
+    "xlsx_bytes": 8348
+  },
+  "problems-perception": {
+    "api_ms": 73.9,
+    "excel_ms": 143.2,
+    "xlsx_bytes": 22895
+  },
+  "government/interest-geography": {
+    "api_ms": 64.5,
+    "excel_ms": 76.4,
+    "xlsx_bytes": 17825
+  },
+  "government/priorities": {
+    "api_ms": 75.6,
+    "excel_ms": 158.2,
+    "xlsx_bytes": 36620
+  },
+  "government/sentiment-seasons": {
+    "api_ms": 126.7,
+    "excel_ms": 116.8,
+    "xlsx_bytes": 16896
+  },
+  "investor/location-trends": {
+    "api_ms": 63.7,
+    "excel_ms": 101.6,
+    "xlsx_bytes": 13329
+  },
+  "investor/object-seasons": {
+    "api_ms": 28.6,
+    "excel_ms": 124.4,
+    "xlsx_bytes": 22663
+  },
+  "investor/potential": {
+    "api_ms": 95.2,
+    "excel_ms": 223.5,
+    "xlsx_bytes": 26745
+  },
+  "researcher/territory-compare": {
+    "api_ms": 347.3,
+    "excel_ms": 2443.3,
+    "xlsx_bytes": 612689
+  },
+  "researcher/interest-structure": {
+    "api_ms": 109.2,
+    "excel_ms": 3579.8,
+    "xlsx_bytes": 605465
+  },
+  "researcher/perception-change": {
+    "api_ms": 154.3,
+    "excel_ms": 2653.9,
+    "xlsx_bytes": 605465
+  }
+}

@@ -8,6 +8,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 import io
+from .excel_safety import save_literal_workbook
 from .models import City, Category, TouristObject, Platform, Review, ReviewDetail
 from .analyst_pages import all_objects, valid_range, season_of, SEASONS, ASPECT_SENTIMENTS, all_time_interest_positive_matrix, matrix_quadrant
 from .government import calendar_coverage, pct, summarize, MOODS
@@ -37,9 +38,11 @@ def researcher_data(db,page,city_ids=(),category_ids=(),object_ids=(),platform_i
     notes=['Оценки Яндекс.Карт — накопленный показатель, не зависит от периода и платформы отзывов. Отзывы характеризуют наблюдаемую выборку, не фактическую посещаемость.','Доля темы = уникальные отзывы с темой / все отзывы выборки; сумма долей может превышать 100%.','Тематическая тональность: уникальные сочетания объекта, отзыва, характеристики и тональности. Общая тональность рассчитывается отдельно по отзывам.','— означает отсутствие данных или знаменателя. Объём выборки приведён в таблицах; сравнение не является тестом статистической значимости.']
     def bucket(d):return str(d.year) if grain=='year' else f'{d.year} Q{(d.month-1)//3+1}' if grain=='quarter' else d.strftime('%Y-%m')
     def collect(first,last):
-        q=select(Review,Platform.platform_name).join(Platform).where(Review.object_id.in_(ids),Review.published_at>=first,Review.published_at<=last)
+        columns=[Review.object_id,Review.review_id,Review.published_at,Review.sentiment,Review.platform_id,Platform.platform_name.label('platform'),Review.rating]
+        if raw:columns.append(Review.text)
+        q=select(*columns).select_from(Review).join(Platform).where(Review.object_id.in_(ids),Review.published_at>=first,Review.published_at<=last)
         if platform_ids:q=q.where(Review.platform_id.in_(platform_ids))
-        reviews=[dict(object_id=r.object_id,review_id=r.review_id,date=r.published_at,sentiment=r.sentiment,platform_id=r.platform_id,platform=p,rating=r.rating,text=r.text if raw else None) for r,p in db.execute(q)]
+        reviews=[dict(object_id=r.object_id,review_id=r.review_id,date=r.published_at,sentiment=r.sentiment,platform_id=r.platform_id,platform=r.platform,rating=r.rating,text=r.text if raw else None) for r in db.execute(q)]
         lookup={(r['object_id'],r['review_id']):r for r in reviews}
         dq=select(ReviewDetail).join(Review,(ReviewDetail.object_id==Review.object_id)&(ReviewDetail.review_id==Review.review_id)).where(Review.object_id.in_(ids),Review.published_at>=first,Review.published_at<=last)
         if platform_ids:dq=dq.where(Review.platform_id.in_(platform_ids))
@@ -62,8 +65,10 @@ def researcher_data(db,page,city_ids=(),category_ids=(),object_ids=(),platform_i
                 out.append(dict(name=name,positive=pos,neutral=neu,negative=neg,total=total,negative_percent=pct(neg,total),positive_percent=pct(pos,total),balance=pct(pos-neg,total)))
             return out
         ar=aspects({k[0] for k in aspect});total_days=sum(month_days.values());base=len(reviews)/total_days if total_days else 0;mc=Counter(r['date'].month for r in reviews)
+        review_by_object=defaultdict(list); detail_count=Counter(d['object_id'] for d in details)
+        for r in reviews: review_by_object[r['object_id']].append(r)
         def summary_group(os):
-            oids={o['object_id'] for o in os};rs=[r for r in reviews if r['object_id'] in oids];rating=sum(o['rating_count'] for o in os)
+            oids={o['object_id'] for o in os};rs=[r for oid in oids for r in review_by_object[oid]];rating=sum(o['rating_count'] for o in os)
             return dict(objects=len(os),ratings=rating,ratings_per_object=round(rating/len(os),2) if os else None,reviews_per_object=round(len(rs)/len(os),2) if os else None,avg_rating=round(mean(o['rating'] for o in os),2) if os else None,**summarize(rs))
         categories=[dict(name=c,**summary_group([o for o in objects if o['category_name']==c])) for c in sorted({o['category_name'] for o in objects})]
         cities=[dict(name=c,**summary_group([o for o in objects if o['city_name']==c])) for c in sorted({o['city_name'] for o in objects})]
@@ -79,7 +84,7 @@ def researcher_data(db,page,city_ids=(),category_ids=(),object_ids=(),platform_i
             balances.append(dict(name=a['name'],values=vals));balance_counts.append(dict(name=a['name'],values=ns))
         def moodrow(rs):
             k=summarize(rs);return {**k,**{m+'_percent':pct(k[m],len(rs)) for m in MOODS}}
-        result=dict(kpi={**summary_group(objects),'details':len(details)},periods=periods,trend=[dict(period=p,days=period_days[p],count=len(rr[p]) if period_days[p] else None,**moodrow(rr[p])) for p in periods],seasonality=[dict(month=MONTHS[m-1],days=month_days[m],count=mc[m] if month_days[m] else None,index=round(100*mc[m]/month_days[m]/base,2) if month_days[m] and base else None) for m in range(1,13)],categories=categories,cities=cities,themes=[dict(name=t,count=len(themes[t]),percent=pct(len(themes[t]),len(reviews))) for t in tn],theme_period_count=[dict(name=t,values=[len(theme_period[t,p]) if period_days[p] else None for p in periods]) for t in tn],theme_period_share=[dict(name=t,values=[pct(len(theme_period[t,p]),len(rr[p])) for p in periods]) for t in tn],theme_city_count=[dict(name=c['name'],values=[len(theme_city[t,c['name']]) for t in tn]) for c in cities],theme_city_share=[dict(name=c['name'],values=[pct(len(theme_city[t,c['name']]),c['reviews']) for t in tn]) for c in cities],aspects=ar,balances=balances,balance_counts=balance_counts,sentiment_seasons=[dict(name=m,values=[pct(summarize(ss[s])[m],len(ss[s])) if season_days[s] else None for s in SEASONS]) for m in MOODS],sample=[dict(name=o['object_name'],city=o['city_name'],category=o['category_name'],ratings=o['rating_count'],reviews=sum(r['object_id']==o['object_id'] for r in reviews),details=sum(d['object_id']==o['object_id'] for d in details)) for o in objects])
+        result=dict(kpi={**summary_group(objects),'details':len(details)},periods=periods,trend=[dict(period=p,days=period_days[p],count=len(rr[p]) if period_days[p] else None,**moodrow(rr[p])) for p in periods],seasonality=[dict(month=MONTHS[m-1],days=month_days[m],count=mc[m] if month_days[m] else None,index=round(100*mc[m]/month_days[m]/base,2) if month_days[m] and base else None) for m in range(1,13)],categories=categories,cities=cities,themes=[dict(name=t,count=len(themes[t]),percent=pct(len(themes[t]),len(reviews))) for t in tn],theme_period_count=[dict(name=t,values=[len(theme_period[t,p]) if period_days[p] else None for p in periods]) for t in tn],theme_period_share=[dict(name=t,values=[pct(len(theme_period[t,p]),len(rr[p])) for p in periods]) for t in tn],theme_city_count=[dict(name=c['name'],values=[len(theme_city[t,c['name']]) for t in tn]) for c in cities],theme_city_share=[dict(name=c['name'],values=[pct(len(theme_city[t,c['name']]),c['reviews']) for t in tn]) for c in cities],aspects=ar,balances=balances,balance_counts=balance_counts,sentiment_seasons=[dict(name=m,values=[pct(summarize(ss[s])[m],len(ss[s])) if season_days[s] else None for s in SEASONS]) for m in MOODS],sample=[dict(name=o['object_name'],city=o['city_name'],category=o['category_name'],ratings=o['rating_count'],reviews=len(review_by_object[o['object_id']]),details=detail_count[o['object_id']]) for o in objects])
         if raw:result.update(raw_reviews=reviews,raw_details=details)
         return result
     a=collect(date_from,date_to);b=collect(compare_from,compare_to) if page=='perception-change' and compare_from is not None else None
@@ -104,8 +109,6 @@ def researcher_workbook(data):
         s=wb.create_sheet(name);s.append(headers)
         for row in rows:
             s.append(list(row))
-            for c in s[s.max_row]:
-                if isinstance(c.value,str) and c.value.startswith(('=','+','-','@')):c.data_type='s'
         return s
     add('Параметры исследования',['Параметр','Значение'],[(k,', '.join(map(str,v)) if isinstance(v,list) else v) for k,v in data['filters'].items()]);add('Методика',['Описание'],[(n,) for n in data['notes']])
     def records(name,rows,keys):add(name,keys,([r.get(k) for k in keys] for r in rows))
@@ -124,4 +127,4 @@ def researcher_workbook(data):
         for col in s.columns:s.column_dimensions[get_column_letter(col[0].column)].width=min(65,max(15,max(len(str(c.value or '')) for c in col)+2))
         for row in s.iter_rows(min_row=2):
             for c in row:c.alignment=Alignment(wrap_text=True,vertical='top')
-    out=io.BytesIO();wb.save(out);out.seek(0);return out
+    out=io.BytesIO();save_literal_workbook(wb,out);out.seek(0);return out

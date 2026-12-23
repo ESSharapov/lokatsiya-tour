@@ -127,7 +127,7 @@ def log_rows(db):
 @router.get('/overview')
 def overview(db=Depends(get_db)):
     state=db.get(AdminState,'data_updated_at')
-    return dict(version='26.0',database=db.bind.dialect.name,counts=counts(db),users=[dict(role=r,count=n) for r,n in db.execute(select(User.role,func.count()).group_by(User.role))],updated_at=state.value if state else None,events=log_rows(db)[:10])
+    return dict(version='27.0-rc',database=db.bind.dialect.name,counts=counts(db),users=[dict(role=r,count=n) for r,n in db.execute(select(User.role,func.count()).group_by(User.role))],updated_at=state.value if state else None,events=log_rows(db)[:10])
 
 @router.get('/data')
 def data(db=Depends(get_db)): return counts(db)

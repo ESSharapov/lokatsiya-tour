@@ -241,7 +241,8 @@ def test_government_seasonality_and_comparison():
         assert sum(v or 0 for v in p['values'])==next(r['reviews'] for r in a['problems'] if r['name']==p['name'])
     for row in d['comparison']:
         if row['delta_pp'] is not None:
-            assert row['delta_pp']==round(row['b_negative_percent']-row['a_negative_percent'],2)
+            xa=next(x for x in a['aspects'] if x['name']==row['name']); xb=next(x for x in b['aspects'] if x['name']==row['name'])
+            assert row['delta_pp']==round(100*(xb['negative']/xb['total']-xa['negative']/xa['total']),2)
     # Same calculation as the analyst endpoint for a matching selection.
     # The government role may no longer directly call the tourist-analyst endpoint.
     assert client.get('/api/problems-perception'+query).status_code==403
@@ -419,7 +420,7 @@ def test_admin_bootstrap_and_preview(monkeypatch):
         assert c.get('/api/export/investor/location-trends.xlsx').status_code==200
         assert c.get('/api/export/researcher/territory-compare.xlsx').status_code==200
         assert c.get('/api/auth/me').json()['role']=='admin'
-        overview=c.get('/api/admin/overview').json(); assert overview['version']=='26.0' and overview['updated_at']
+        overview=c.get('/api/admin/overview').json(); assert overview['version']=='27.0-rc' and overview['updated_at']
 
 
 def test_admin_import_backup_and_restore():

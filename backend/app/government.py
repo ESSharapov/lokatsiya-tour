@@ -10,6 +10,7 @@ from sqlalchemy import select, func
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
+from .excel_safety import save_literal_workbook
 from .models import City, Category, TouristObject, Review
 from .analyst_pages import (all_objects, review_rows, detail_rows, valid_range, season_of,
                             all_time_interest_positive_matrix, matrix_quadrant, SEASONS,
@@ -146,10 +147,10 @@ def government_data(db, page, city_ids=(), category_ids=(), object_ids=(), date_
         aa={x['name']:x for x in a['aspects']}; bb={x['name']:x for x in b['aspects']}
         for name in sorted(aa.keys() | bb.keys()):
             x,y=aa.get(name),bb.get(name)
-            # Same convention as the existing analyst comparison: displayed shares in percentage points.
+            # Compare unrounded proportions, then round the final difference.
             comparison.append({'name':name,'a_negative_percent':x['negative_percent'] if x else None,
                                'b_negative_percent':y['negative_percent'] if y else None,
-                               'delta_pp':round(y['negative_percent']-x['negative_percent'],2) if x and y and x['total'] and y['total'] else None})
+                               'delta_pp':round(100*(y['negative']/y['total']-x['negative']/x['total']),2) if x and y and x['total'] and y['total'] else None})
     notes=['Количество оценок Яндекс.Карт — накопительный показатель, не зависит от периода. Отзывы отражают доступную выборку, не фактическую посещаемость.',
            'Средний рейтинг территории — среднее арифметическое рейтингов выбранных объектов. Доля оценок — от всех выбранных территорий.',
            'Маркеры территорий размещены в среднем географическом положении выбранных объектов, а не в официальных центрах населённых пунктов.'] if page=='interest-geography' else [
@@ -198,4 +199,4 @@ def government_workbook(data):
         for cell in sheet[1]:cell.font=Font(color='FFFFFF',bold=True);cell.fill=PatternFill('solid',fgColor='BE3205')
         for col in sheet.columns:
             sheet.column_dimensions[get_column_letter(col[0].column)].width=min(65,max(15,max(len(str(c.value if c.value is not None else '')) for c in col)+2))
-    out=io.BytesIO();wb.save(out);out.seek(0);return out
+    out=io.BytesIO();save_literal_workbook(wb,out);out.seek(0);return out
