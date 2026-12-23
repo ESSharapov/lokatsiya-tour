@@ -8,6 +8,7 @@ import {
 import {api} from './api';
 import MapPanel from './MapPanel';
 import DynamicsPage from './DynamicsPage';
+import GovernmentPage from './GovernmentPages';
 import {ObjectsTopicsPage,ProblemsPerceptionPage} from './AnalystPages';
 import {CategoryPie,TopChart} from './Charts';
 import type {User,NavItem,FilterChoices,Overview,FilterState} from './types';
@@ -58,7 +59,7 @@ function FilterBar({filters,setFilters,options,exporting,onExport}:{filters:Filt
  </div>
 }
 function KpiCard({label,value,icon:Icon}:{label:string,value:string,icon:typeof MapPin}){return <div className="kpi-card"><div className="kpi-symbol"><Icon size={24} strokeWidth={1.9}/></div><div><div className="kpi-label">{label}</div><div className="kpi-value">{value}</div></div></div>}
-function OverviewPage(){
+export function OverviewPage(){
  const [filters,setFilters]=useState<FilterState>(emptyFilter),[options,setOptions]=useState<FilterChoices>({cities:[],objects:[],platforms:[]}),[data,setData]=useState<Overview|null>(null),[exporting,setExporting]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(true);
  useEffect(()=>{api<FilterChoices>('/filters').then(setOptions).catch(e=>setError(e.message))},[]);
  const qs=useMemo(()=>queryString(filters),[filters]);
@@ -100,7 +101,7 @@ function App(){
   </aside>
   {mobileMenu&&<button className="mobile-shade" aria-label="Закрыть меню" onClick={()=>setMobileMenu(false)}/>}
   <main className="workspace"><div className="mobile-header"><button onClick={()=>setMobileMenu(true)} aria-label="Открыть меню"><Menu/></button><img src="/logo.png" alt=""/><strong>Локация Тур</strong></div>
-   {user.role==='tourist_analyst'&&tab==='territory_dynamics'?<DynamicsPage/>:user.role==='tourist_analyst'&&tab==='objects_topics'?<ObjectsTopicsPage/>:user.role==='tourist_analyst'&&tab==='problems_perception'?<ProblemsPerceptionPage/>:<div className="empty-section"><div className="empty-icon"><LayoutGrid size={30}/></div><h2>{nav.find(x=>x.id===tab)?.title||'Раздел'}</h2><p>Раздел пока не заполнен.</p></div>}
+   {user.role==='tourist_analyst'&&tab==='territory_dynamics'?<DynamicsPage/>:user.role==='tourist_analyst'&&tab==='objects_topics'?<ObjectsTopicsPage/>:user.role==='tourist_analyst'&&tab==='problems_perception'?<ProblemsPerceptionPage/>:user.role==='government'&&(tab==='interest_geography'||tab==='priorities'||tab==='sentiment_seasons')?<GovernmentPage key={tab} page={tab}/>:<div className="empty-section"><div className="empty-icon"><LayoutGrid size={30}/></div><h2>{nav.find(x=>x.id===tab)?.title||'Раздел'}</h2><p>Раздел пока не заполнен.</p></div>}
   </main>
  </div>;
 }

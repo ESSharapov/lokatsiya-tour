@@ -36,7 +36,7 @@ ROLE_NAMES = {
     'investor': 'Инвестор/девелопер',
     'researcher': 'Аналитик предметной области',
 }
-app = FastAPI(title='Локация Тур API', version='20.0')
+app = FastAPI(title='Локация Тур API', version='21.0')
 PH = PasswordHasher()
 COOKIE = 'tour_session'
 GEOFILE = Path(__file__).resolve().parent.parent/'data'/'sverdlovskaya_oblast.csv'
@@ -290,3 +290,24 @@ def analytic_options(db:DBSession=Depends(get_db),_u:User=Depends(current_user))
     return {'categories':[{'id':k,'name':v} for k,v in db.execute(select(Category.category_id,Category.category_name).order_by(Category.category_name))],
             'topics':list(db.scalars(select(ReviewDetail.topic).distinct().order_by(ReviewDetail.topic))),
             'characteristics':list(db.scalars(select(ReviewDetail.characteristic).where(ReviewDetail.characteristic.is_not(None)).distinct().order_by(ReviewDetail.characteristic)))}
+
+# Government role — the same filtered data are used by charts and Excel exports.
+from .government import government_data, government_workbook
+
+
+def government_query(page:str, city_ids:str='',category_ids:str='',object_ids:str='',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),compare_from:date|None=None,compare_to:date|None=None,topic:str|None=None,characteristic:str|None=None,db:DBSession=Depends(get_db),u:User=Depends(current_user)):
+    if u.role!='government':raise HTTPException(403,'Недоступно для роли')
+    try:
+        cities,categories,objects=([int(x) for x in s.split(',') if x] for s in (city_ids,category_ids,object_ids))
+    except ValueError:raise HTTPException(422,'Неверный идентификатор фильтра')
+    return government_data(db,page,cities,categories,objects,date_from,date_to,compare_from,compare_to,topic,characteristic)
+
+
+@app.get('/api/government/{page}')
+def government_view(data=Depends(government_query)):
+    return data
+
+
+@app.get('/api/export/government/{page}.xlsx')
+def government_export(data=Depends(government_query)):
+    return StreamingResponse(government_workbook(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="lokatsiya-tour-government-{data["page"]}.xlsx"','Cache-Control':'no-store'})

@@ -152,3 +152,113 @@ def test_interest_positive_matrix_is_unfiltered_all_time_and_exported():
     assert list(next(ws.values))==['Объект','Территория','Оценок за всё время','Отзывов в выборке','Положительных отзывов','Доля позитива, %','Сектор']
     assert set(row[6] for row in list(ws.values)[1:]) <= {'Особые','Известные','Скромные','Малозаметные','Нет отзывов'}
     assert client.post('/api/auth/logout').status_code==200
+
+
+def test_government_role_territorial_geography_and_exports():
+    assert client.post('/api/auth/login',json={'email':'test@example.com','password':'x'}).status_code==200
+    assert client.get('/api/government/interest-geography').status_code==403
+    assert client.get('/api/export/government/interest-geography.xlsx').status_code==403
+    client.post('/api/auth/logout')
+    assert client.post('/api/auth/register',json={'email':'government@example.com','password':'x','role':'government'}).status_code==201
+    assert client.post('/api/auth/login',json={'email':'government@example.com','password':'x'}).status_code==200
+    assert [r['id'] for r in client.get('/api/navigation').json()]==['interest_geography','priorities','sentiment_seasons']
+    r=client.get('/api/government/interest-geography');assert r.status_code==200,r.text
+    a=r.json()['a'];cities=a['cities']
+    assert len(cities)==23
+    assert sum(c['objects'] for c in cities)==50
+    assert sum(c['ratings'] for c in cities)==223073
+    assert sum(c['reviews'] for c in cities)==a['kpi']['reviews']==1692
+    assert abs(sum(c['rating_share'] for c in cities)-100)<.13
+    assert all(sum(m['count'] or 0 for m in c['monthly'])==c['reviews'] for c in cities)
+    selected=cities[:2];ids=','.join(str(c['id']) for c in selected)
+    q=client.get('/api/government/interest-geography?city_ids='+ids).json()['a']['cities']
+    assert {c['id'] for c in q}=={c['id'] for c in selected}
+    assert abs(sum(c['rating_share'] for c in q)-100)<.02
+    filtered=client.get('/api/government/interest-geography?category_ids=1').json()['a']
+    assert 0<sum(c['objects'] for c in filtered['cities'])<50
+    partial=client.get('/api/government/interest-geography?city_ids='+ids+'&date_from=2025-07-05&date_to=2025-07-17').json()['a']['cities']
+    assert [c['ratings'] for c in partial]==[c['ratings'] for c in q]
+    assert all(c['monthly'][0]['observed_days']==13 for c in partial)
+    assert client.get('/api/government/interest-geography?city_ids=999999').status_code==422
+    assert client.get('/api/government/interest-geography?date_from=2026-01-01&date_to=2025-12-31').status_code==422
+    assert client.get('/api/government/unknown').status_code==404
+    r=client.get('/api/export/government/interest-geography.xlsx?city_ids='+ids);assert r.status_code==200,r.text
+    w=load_workbook(io.BytesIO(r.content),read_only=True)
+    assert w.sheetnames==['Параметры','Территории','География','Динамика','Концентрация']
+    assert w['Территории'].max_row==3
+    assert w['Динамика'].max_row==25
+    client.post('/api/auth/logout')
+
+
+def test_government_problems_matrix_filters_and_excel():
+    assert client.post('/api/auth/login',json={'email':'government@example.com','password':'x'}).status_code==200
+    r=client.get('/api/government/priorities');assert r.status_code==200,r.text
+    data=r.json();a=data['a'];matrix=data['matrix']
+    assert len(matrix)==23 and sum(x['rating_count'] for x in matrix)==223073
+    assert sum(x['reviews'] for x in matrix)==4524
+    assert all(x['sector'] in ('Особые','Известные','Скромные','Малозаметные','Нет отзывов') for x in matrix)
+    assert a['problems'] and a['aspects'] and a['priority_rows'] and a['problem_heatmap']
+    assert all(c['problem_reviews']<=c['reviews'] for c in a['cities'])
+    # Distinct review/characteristic/negative counts agree across the heatmap, ranking and priority table.
+    for i,p in enumerate(a['problems']):
+        assert p['reviews']==sum(r['values'][i] or 0 for r in a['problem_heatmap'])
+        assert p['reviews']==sum(r['reviews'] for r in a['priority_rows'] if r['name']==p['name'])
+    for p in a['priority_rows']:
+        assert p['reviews']==p['negative']<=p['total']
+        assert p['negative_percent']==round(100*p['negative']/p['total'],2)
+    city=a['cities'][0];query=f'?city_ids={city["id"]}&topic=Транспортная доступность'
+    r=client.get('/api/government/priorities'+query);assert r.status_code==200,r.text
+    filtered=r.json()
+    assert filtered['matrix']==matrix
+    assert len(filtered['a']['cities'])==1
+    assert filtered['a']['kpi']['reviews']==city['reviews']
+    assert all(p['city_id']==city['id'] for p in filtered['a']['priority_rows'])
+    # An object filter is a true intersection, and the global matrix is unchanged.
+    r=client.get('/api/government/priorities?object_ids=1');assert r.status_code==200,r.text
+    assert sum(c['objects'] for c in r.json()['a']['cities'])==1
+    assert r.json()['matrix']==matrix
+    r=client.get('/api/export/government/priorities.xlsx'+query);assert r.status_code==200,r.text
+    w=load_workbook(io.BytesIO(r.content),read_only=True)
+    assert w.sheetnames==['Параметры','География проблем','Проблемы','Матрица','Территории и проблемы','Сильные и слабые стороны','Приоритеты']
+    assert w['Матрица'].max_row==24
+    assert w['География проблем'].max_row==2
+    client.post('/api/auth/logout')
+
+
+def test_government_seasonality_and_comparison():
+    assert client.post('/api/auth/login',json={'email':'government@example.com','password':'x'}).status_code==200
+    query='?compare_from=2024-01-01&compare_to=2024-12-31'
+    r=client.get('/api/government/sentiment-seasons'+query);assert r.status_code==200,r.text
+    d=r.json();a,b=d['a'],d['b']
+    assert b and d['comparison']
+    assert len(a['month_sentiment'])==12 and len(a['seasonality'])==12
+    assert sum(m['reviews'] for m in a['month_sentiment'])==a['kpi']['reviews']==1692
+    for m in a['month_sentiment']:
+        if m['reviews']:
+            assert abs(sum(m[k+'_percent'] for k in ('positive','neutral','negative','mixed'))-100)<.03
+    assert all(len(c['seasons'])==4 and sum(s['count'] or 0 for s in c['seasons'])==c['reviews'] for c in a['cities'])
+    for p in a['seasonal_problems']:
+        assert sum(v or 0 for v in p['values'])==next(r['reviews'] for r in a['problems'] if r['name']==p['name'])
+    for row in d['comparison']:
+        if row['delta_pp'] is not None:
+            assert row['delta_pp']==round(row['b_negative_percent']-row['a_negative_percent'],2)
+    # Same calculation as the analyst endpoint for a matching selection.
+    other=client.get('/api/problems-perception'+query).json()
+    assert d['comparison']==other['comparison']
+    assert a['kpi']['reviews']==other['a']['kpi']['reviews']
+    partial=client.get('/api/government/sentiment-seasons?date_from=2025-07-05&date_to=2025-07-17').json()['a']
+    assert partial['seasonality'][6]['observed_days']==13
+    assert partial['seasonality'][6]['index']==100.0
+    assert sum(x['observed_days'] for x in partial['seasonality'])==13
+    assert all(c['seasons'][0]['count'] is None for c in partial['cities'])
+    assert client.get('/api/government/sentiment-seasons?compare_from=2024-01-01').status_code==422
+    empty=client.get('/api/government/sentiment-seasons?date_from=1990-01-01&date_to=1990-12-31').json()['a']
+    assert empty['kpi']['reviews']==0 and all(r['index'] is None for r in empty['seasonality'])
+    r=client.get('/api/export/government/sentiment-seasons.xlsx'+query);assert r.status_code==200,r.text
+    w=load_workbook(io.BytesIO(r.content),read_only=True)
+    assert w.sheetnames==['Параметры','Динамика тональности','Сезонность','Территории и сезоны','Проблемы и сезоны','Сравнение восприятия','Изменение проблем']
+    assert w['Сезонность'].max_row==13
+    assert w['Территории и сезоны'].max_row==93
+    assert w['Сравнение восприятия'].max_row==9
+    assert w['Изменение проблем'].max_row==len(d['comparison'])+1
+    client.post('/api/auth/logout')
