@@ -111,7 +111,7 @@ function App() {
   if (user) {
     const selected = nav?.tabs.find(t => t.id === activeTab)
     return <main className="dashboard">
-      <header className="topbar"><div><strong>Локация Тур</strong><small>Пилотная версия · Итерация 5</small></div>
+      <header className="topbar"><div><strong>Локация Тур</strong><small>Пилотная версия · Итерация 6</small></div>
         <div className="account"><div className="account-ident"><span>{user.email}</span><small>{user.role}</small></div><button className="secondary" disabled={busy} onClick={logout}>Выйти</button></div>
       </header>
       <section className="workspace">
@@ -137,6 +137,16 @@ function App() {
   const hint = screen === 'register' && role ? ROLE_HINTS[role] : undefined
   return <main className="auth-page">
     <div className={`auth-layout ${screen === 'register' ? 'is-register' : 'is-login'} ${hint ? 'has-hint' : ''}`}>
+      {screen === 'register' && <aside className={`role-hint ${hint ? 'role-hint-visible' : ''}`} aria-hidden={!hint} aria-live="polite">
+        {hint && <div className="role-hint-content" key={role}>
+          <div className="hint-eyebrow">О выбранной роли</div>
+          <h2>{role}</h2>
+          <h3>Кому подходит</h3>
+          <p>{hint.audience}</p>
+          <h3>На какие вопросы поможет ответить приложение</h3>
+          <ul>{hint.questions.map(q => <li key={q}>{q}</li>)}</ul>
+        </div>}
+      </aside>}
       <section className="auth" aria-label={screen === 'login' ? 'Вход' : 'Регистрация'}>
         <div className="brand">Локация <span>Тур</span></div>
         <p className="subtitle">Аналитика туристических объектов</p>
@@ -156,17 +166,6 @@ function App() {
         </form>
         <p className="switch">{screen === 'login' ? 'Нет аккаунта?' : 'Уже зарегистрированы?'} <button type="button" className="link" onClick={() => switchScreen(screen === 'login' ? 'register' : 'login')}>{screen === 'login' ? 'Создать аккаунт' : 'Войти'}</button></p>
       </section>
-      {screen === 'register' && <aside className={`role-hint ${hint ? 'role-hint-visible' : ''}`} aria-hidden={!hint} aria-live="polite">
-        {hint && <div className="role-hint-content" key={role}>
-          <div className="hint-eyebrow">О выбранной роли</div>
-          <h2>{role}</h2>
-          <h3>Кому подходит</h3>
-          <p>{hint.audience}</p>
-          <h3>На какие вопросы поможет ответить приложение</h3>
-          <ul>{hint.questions.map(q => <li key={q}>{q}</li>)}</ul>
-          <p className="hint-note">Аналитические разделы будут наполняться постепенно.</p>
-        </div>}
-      </aside>}
     </div>
   </main>
 }
