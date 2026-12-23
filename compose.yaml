@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-tour}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
-      - tour_db_v14:/var/lib/postgresql/data
+      - tour_db_v15:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tour} -d ${POSTGRES_DB:-tour}"]
       interval: 3s
@@ -30,4 +30,4 @@ services:
     depends_on: [backend]
     ports: ['5173:5173']
 volumes:
-  tour_db_v14:
+  tour_db_v15:

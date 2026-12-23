@@ -56,3 +56,12 @@ class Review(Base):
     published_at: Mapped[datetime | None] = mapped_column(Date, nullable=True)
     text: Mapped[str | None] = mapped_column(Text, nullable=True)
     sentiment: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+class ReviewDetail(Base):
+    __tablename__ = 'review_details'
+    review_detail_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    object_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    review_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    topic: Mapped[str] = mapped_column(String(255), nullable=False)
+    characteristic: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    aspect_sentiment: Mapped[str | None] = mapped_column(String(100), nullable=True)

@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from sqlalchemy import select
 from .db import Base, engine, SessionLocal
-from .models import City, Category, TouristObject, ObjectDetail, Platform, Review
+from .models import City, Category, TouristObject, ObjectDetail, Platform, Review, ReviewDetail
 
 DIR = Path(__file__).resolve().parent.parent / 'data'
 
@@ -56,6 +56,14 @@ def import_all():
             upsert(db, Review, key, val)
         db.flush()
         counts['reviews'] = len(revs)
+        details = list(rows('review_detail.csv'))
+        for row in details:
+            val = dict(review_detail_id=int(row['review_detail_id']), object_id=int(row['object_id']),
+                       review_id=int(row['review_id']), topic=row['topic'],
+                       characteristic=row.get('characteristic'), aspect_sentiment=row.get('aspect_sentiment'))
+            upsert(db, ReviewDetail, val['review_detail_id'], val)
+        db.flush()
+        counts['review_details'] = len(details)
     return counts
 
 if __name__ == '__main__':

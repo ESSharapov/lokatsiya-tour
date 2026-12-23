@@ -4,7 +4,7 @@ import json
 import os
 import re
 import secrets
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, date
 from pathlib import Path
 from typing import Optional
@@ -22,13 +22,13 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
 from .db import SessionLocal, Base, engine
-from .models import User, Session as AuthSession, City, Category, TouristObject, ObjectDetail, Platform, Review
+from .models import User, Session as AuthSession, City, Category, TouristObject, ObjectDetail, Platform, Review, ReviewDetail
 
 ROLE_TABS = {
-    'tourist_analyst': [('overview', 'Обзор области', 'chart-column-increasing'), ('seasonality', 'Динамика и сезонность', 'trending-up'), ('perception', 'Отзывы и восприятие', 'message-circle'), ('territory_compare', 'Сравнение территорий', 'layers')],
-    'government': [('monitoring', 'Мониторинг территорий', 'map'), ('infrastructure', 'Инфраструктура и проблемы', 'construction'), ('changes', 'Изменения и сезонность', 'calendar-days')],
-    'investor': [('locations', 'Сравнение локаций', 'map-pinned'), ('interest', 'Интерес и сезонность', 'trending-up'), ('development', 'Характеристики и развитие', 'building-2')],
-    'researcher': [('coverage', 'Выборка и покрытие', 'scan'), ('coverage_2', 'Выборка и покрытие', 'layout-grid'), ('territory_periods', 'Сравнение территорий и периодов', 'chart-no-axes-combined'), ('export_data', 'Данные для выгрузки', 'download')],
+    'tourist_analyst': [('territory_dynamics', 'Динамика и сравнение территорий', 'chart-no-axes-combined'), ('objects_topics', 'Объекты и темы интереса', 'map-pinned'), ('problems_perception', 'Проблемы и восприятие', 'message-circle')],
+    'government': [('interest_geography', 'Динамика и география интереса', 'map'), ('priorities', 'Проблемы и приоритеты развития', 'construction'), ('sentiment_seasons', 'Сезонность и динамика восприятия', 'calendar-days')],
+    'investor': [('location_trends', 'Сравнение локаций: интерес и тренды', 'chart-no-axes-combined'), ('object_seasons', 'Объекты и сезонность', 'trending-up'), ('potential', 'Сильные стороны и потенциал развития', 'building-2')],
+    'researcher': [('interest_structure', 'Динамика и структура интереса', 'chart-no-axes-combined'), ('territory_compare', 'Сравнение территорий', 'layers'), ('perception_change', 'Динамика восприятия', 'message-circle')],
 }
 ROLE_NAMES = {
     'tourist_analyst': 'Аналитик туристической организации',
@@ -36,7 +36,7 @@ ROLE_NAMES = {
     'investor': 'Инвестор/девелопер',
     'researcher': 'Аналитик предметной области',
 }
-app = FastAPI(title='Локация Тур API', version='14.0')
+app = FastAPI(title='Локация Тур API', version='15.0')
 PH = PasswordHasher()
 COOKIE = 'tour_session'
 GEOFILE = Path(__file__).resolve().parent.parent/'data'/'sverdlovskaya_oblast.csv'
@@ -238,3 +238,19 @@ def export_overview(city_id:int|None=None, object_id:int|None=None, date_from:da
     platform=db.get(Platform,platform_id) if platform_id is not None else None
     buf=make_excel(data,city.city_name if city else 'Все',obj.object_name if obj else 'Все',platform.platform_name if platform else 'Все')
     return StreamingResponse(buf,media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="lokatsiya-tour-overview.xlsx"','Cache-Control':'no-store'})
+
+# First fully specified tourist-analyst tab, kept independent of legacy overview.
+from .dynamics import router as dynamics_router, territory_data, make_dynamics_workbook
+
+@app.get('/api/territory-dynamics')
+def territory_dynamics(city_a:int|None=None, city_b:int|None=None, date_from:date=date(2025,1,1), date_to:date=date(2025,12,31),
+                       db:DBSession=Depends(get_db), u:User=Depends(current_user)):
+    if u.role!='tourist_analyst':raise HTTPException(403,'Недоступно для выбранной роли')
+    return territory_data(db,city_a,city_b,date_from,date_to)
+
+@app.get('/api/export/territory-dynamics.xlsx')
+def export_territory_dynamics(city_a:int|None=None, city_b:int|None=None, date_from:date=date(2025,1,1), date_to:date=date(2025,12,31),
+                              db:DBSession=Depends(get_db), u:User=Depends(current_user)):
+    if u.role!='tourist_analyst':raise HTTPException(403,'Недоступно для выбранной роли')
+    result=territory_data(db,city_a,city_b,date_from,date_to)
+    return StreamingResponse(make_dynamics_workbook(result),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="lokatsiya-tour-dynamics.xlsx"','Cache-Control':'no-store'})

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import {api} from './api';
 import MapPanel from './MapPanel';
+import DynamicsPage from './DynamicsPage';
 import {CategoryPie,TopChart} from './Charts';
 import type {User,NavItem,FilterChoices,Overview,FilterState} from './types';
 import {emptyFilter,queryString} from './types';
@@ -70,7 +71,7 @@ function OverviewPage(){
   <FilterBar filters={filters} setFilters={setFilters} options={options} exporting={exporting} onExport={exportExcel}/>
   {error&&<div className="error-banner" role="alert">{error}</div>}
   <div className="kpi-row"><KpiCard label="Количество объектов" value={n(data?.kpi.objects??null)} icon={MapPin}/><KpiCard label="Количество оценок" value={n(data?.kpi.ratings??null)} icon={Star}/><KpiCard label="Количество отзывов" value={n(data?.kpi.reviews??null)} icon={MessageSquare}/><KpiCard label="Средняя оценка" value={n(data?.kpi.avg_rating??null)} icon={BarChart3}/></div>
-  <div className="content-meta">{busy?'Обновление показателей…':'Пилот: 50 туристических объектов Свердловской области'}</div>
+  {busy&&<div className="content-meta">Обновление показателей…</div>}
   <div className="primary-charts">
    <section className="panel map-panel"><div className="panel-heading">География интереса</div><div className="map-frame"><MapPanel objects={data?.objects??[]}/></div></section>
    <section className="panel top-panel"><div className="panel-heading">Топ объектов по количеству оценок</div>{data?.top.length?<TopChart top={data.top}/>:<div className="empty-chart">Нет данных для выбранных фильтров</div>}</section>
@@ -79,7 +80,7 @@ function OverviewPage(){
    <section className="panel"><div className="panel-heading">Распределение объектов по категориям</div>{data?.categories.length?<CategoryPie categories={data.categories}/>:<div className="empty-chart">Нет данных</div>}</section>
    <section className="panel objects-panel"><div className="panel-heading">Туристические объекты</div><div className="table-scroll"><table><thead><tr><th>Название</th><th>Населённый пункт</th><th>Категория</th><th>Средняя оценка</th><th>Количество оценок</th></tr></thead><tbody>{data?.objects.map(o=><tr key={o.object_id}><td>{o.object_name}</td><td>{o.city_name}</td><td>{o.category_name}</td><td>{n(o.rating)}</td><td>{n(o.rating_count)}</td></tr>)}</tbody></table></div></section>
   </div>
-  <div className="data-footnote">Источник: предоставленные CSV проекта «Локация Тур». Количество оценок и средняя оценка — на основе рейтингов объектов. Период и платформа влияют только на количество отзывов.</div>
+
  </div>
 }
 function App(){
@@ -94,11 +95,11 @@ function App(){
    <div className="brand"><img src="/logo.png" alt=""/><strong>Локация<br/>Тур</strong><button className="mobile-close" onClick={()=>setMobileMenu(false)}><X/></button></div>
    <div className="role-area"><button className="role-button" onClick={()=>setProfileOpen(v=>!v)}><UserRound size={23}/><span>{user.role_name}</span><ChevronDown size={16}/></button>{profileOpen&&<div className="account-menu"><small>{user.email}</small><button onClick={logout}><LogOut size={16}/> Выйти</button></div>}</div>
    <nav className="sidebar-nav">{nav.map(t=><button key={t.id} className={'nav-link '+(tab===t.id?'active':'')} onClick={()=>{setTab(t.id);setMobileMenu(false)}}><NavIcon icon={t.icon}/><span>{t.title}</span></button>)}</nav>
-   <div className="sidebar-footer"><small>Локация Тур · 2026</small><button onClick={logout}><LogOut size={16}/> Выход</button></div>
+   <div className="sidebar-footer"><button onClick={logout}><LogOut size={16}/> Выход</button></div>
   </aside>
   {mobileMenu&&<button className="mobile-shade" aria-label="Закрыть меню" onClick={()=>setMobileMenu(false)}/>}
   <main className="workspace"><div className="mobile-header"><button onClick={()=>setMobileMenu(true)} aria-label="Открыть меню"><Menu/></button><img src="/logo.png" alt=""/><strong>Локация Тур</strong></div>
-   {user.role==='tourist_analyst'&&tab==='overview'?<OverviewPage/>:<div className="empty-section"><div className="empty-icon"><LayoutGrid size={30}/></div><h2>{nav.find(x=>x.id===tab)?.title||'Раздел'}</h2><p>Раздел пока не заполнен.</p></div>}
+   {user.role==='tourist_analyst'&&tab==='territory_dynamics'?<DynamicsPage/>:<div className="empty-section"><div className="empty-icon"><LayoutGrid size={30}/></div><h2>{nav.find(x=>x.id===tab)?.title||'Раздел'}</h2><p>Раздел пока не заполнен.</p></div>}
   </main>
  </div>;
 }
