@@ -25,6 +25,7 @@ function App(){
   const [error,setError] = useState('')
   const [notice,setNotice] = useState('')
   const [busy,setBusy] = useState(false)
+  const [tab,setTab] = useState<'overview'|'reviews'>('overview')
   useEffect(()=>{api<User>('/api/auth/me').then(setUser).catch(()=>{}).finally(()=>setChecking(false))},[])
   function switchScreen(next:Screen){setScreen(next);setPassword('');setError('');setNotice('')}
   async function submit(event:React.FormEvent){
@@ -42,7 +43,7 @@ function App(){
   }
   async function logout(){setBusy(true);setError('');try{await api<void>('/api/auth/logout',{method:'POST'});setUser(null);switchScreen('login')}catch(e){setError(e instanceof Error?e.message:'Ошибка выхода')}finally{setBusy(false)}}
   if(checking) return <main className="center"><p>Проверка сессии…</p></main>
-  if(user) return <main className="dashboard"><header className="topbar"><div><strong>Локация Тур</strong><small>Пилотная версия · Итерация 1</small></div><div className="account"><span>{user.email}</span><button className="secondary" disabled={busy} onClick={logout}>Выйти</button></div></header><section className="welcome"><span className="eyebrow">АНАЛИТИЧЕСКОЕ ПРИЛОЖЕНИЕ</span><h1>Добро пожаловать</h1><p>Вы вошли как <b>{user.role}</b>.</p><div className="placeholder">Основа приложения готова. Вкладки и данные туристических объектов появятся в следующей итерации.</div>{error&&<p className="error" role="alert">{error}</p>}</section></main>
+  if(user) return <main className="dashboard"><header className="topbar"><div><strong>Локация Тур</strong><small>Пилотная версия · Итерация 2</small></div><div className="account"><span>{user.email}</span><button className="secondary" disabled={busy} onClick={logout}>Выйти</button></div></header><section className="workspace"><nav className="tabs" aria-label="Разделы аналитики"><button className={tab==='overview'?'tab active':'tab'} aria-current={tab==='overview'?'page':undefined} onClick={()=>setTab('overview')}>Общая статистика по области</button><button className={tab==='reviews'?'tab active':'tab'} aria-current={tab==='reviews'?'page':undefined} onClick={()=>setTab('reviews')}>Отзывы и тональность в динамике</button></nav>{tab==='overview'?<section className="tabcontent"><h1>Общая статистика по области</h1><p>Источники объектов и справочники подключены к API. Таблица объектов и селектор категорий будут реализованы в итерации 3.</p><div className="placeholder">Данные туристических объектов доступны через защищённый API <code>/api/objects</code>. Список категорий — <code>/api/categories</code>.</div></section>:<section className="tabcontent"><h1>Отзывы и тональность в динамике</h1><div className="placeholder">Раздел пока пустой.</div></section>}{error&&<p className="error" role="alert">{error}</p>}</section></main>
   return <main className="center"><section className="auth"><div className="brand">Локация <span>Тур</span></div><p className="subtitle">Аналитика туристических объектов</p><h1>{screen==='login'?'Вход в приложение':'Регистрация'}</h1><form onSubmit={submit}>
     {screen==='register'&&<label>Роль<select value={ROLE} disabled><option>{ROLE}</option></select></label>}
     <label>Электронная почта<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="name@example.com"/></label>

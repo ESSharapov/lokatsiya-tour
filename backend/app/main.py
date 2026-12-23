@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from .config import COOKIE_SECURE, ROLE_ANALYST, SESSION_DAYS
 from .db import Base, engine, get_db
-from .models import Session, User
+from .models import Session, User, TouristObject, Category, City, ObjectDetail
 from .schemas import LoginRequest, RegisterRequest, UserResponse
 
 app = FastAPI(title='Локация Тур API', version='0.1.0')
@@ -94,3 +94,21 @@ def logout(request: Request, response: Response, db: DBSession = Depends(get_db)
 @app.get('/api/analytics/overview')
 def protected_placeholder(user: User = Depends(get_current_user)):
     return {'message': 'Аналитика будет добавлена в следующей итерации', 'role': user.role}
+
+
+@app.get('/api/categories')
+def categories(db: DBSession = Depends(get_db), user: User = Depends(get_current_user)):
+    return [{'id': c.id, 'name': c.name} for c in db.scalars(select(Category).order_by(Category.id)).all()]
+
+@app.get('/api/objects')
+def tourist_objects(db: DBSession = Depends(get_db), user: User = Depends(get_current_user)):
+    rows = db.execute(select(TouristObject, City, Category, ObjectDetail)
+        .join(City, TouristObject.city_id == City.id)
+        .join(Category, TouristObject.category_id == Category.id)
+        .join(ObjectDetail, ObjectDetail.object_id == TouristObject.id)
+        .order_by(TouristObject.id)).all()
+    return [{'id': obj.id, 'name': obj.name, 'city_id': city.id,
+             'city': city.name, 'category_id': category.id, 'category': category.name,
+             'rating': detail.rating, 'rating_count': detail.rating_count,
+             'latitude': obj.latitude, 'longitude': obj.longitude}
+            for obj, city, category, detail in rows]
