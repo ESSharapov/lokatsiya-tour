@@ -8,6 +8,7 @@ import {
 import {api} from './api';
 import MapPanel from './MapPanel';
 import DynamicsPage from './DynamicsPage';
+import {ObjectsTopicsPage,ProblemsPerceptionPage} from './AnalystPages';
 import {CategoryPie,TopChart} from './Charts';
 import type {User,NavItem,FilterChoices,Overview,FilterState} from './types';
 import {emptyFilter,queryString} from './types';
@@ -99,7 +100,7 @@ function App(){
   </aside>
   {mobileMenu&&<button className="mobile-shade" aria-label="Закрыть меню" onClick={()=>setMobileMenu(false)}/>}
   <main className="workspace"><div className="mobile-header"><button onClick={()=>setMobileMenu(true)} aria-label="Открыть меню"><Menu/></button><img src="/logo.png" alt=""/><strong>Локация Тур</strong></div>
-   {user.role==='tourist_analyst'&&tab==='territory_dynamics'?<DynamicsPage/>:<div className="empty-section"><div className="empty-icon"><LayoutGrid size={30}/></div><h2>{nav.find(x=>x.id===tab)?.title||'Раздел'}</h2><p>Раздел пока не заполнен.</p></div>}
+   {user.role==='tourist_analyst'&&tab==='territory_dynamics'?<DynamicsPage/>:user.role==='tourist_analyst'&&tab==='objects_topics'?<ObjectsTopicsPage/>:user.role==='tourist_analyst'&&tab==='problems_perception'?<ProblemsPerceptionPage/>:<div className="empty-section"><div className="empty-icon"><LayoutGrid size={30}/></div><h2>{nav.find(x=>x.id===tab)?.title||'Раздел'}</h2><p>Раздел пока не заполнен.</p></div>}
   </main>
  </div>;
 }

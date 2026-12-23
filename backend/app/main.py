@@ -36,7 +36,7 @@ ROLE_NAMES = {
     'investor': 'Инвестор/девелопер',
     'researcher': 'Аналитик предметной области',
 }
-app = FastAPI(title='Локация Тур API', version='15.0')
+app = FastAPI(title='Локация Тур API', version='16.0')
 PH = PasswordHasher()
 COOKIE = 'tour_session'
 GEOFILE = Path(__file__).resolve().parent.parent/'data'/'sverdlovskaya_oblast.csv'
@@ -254,3 +254,39 @@ def export_territory_dynamics(city_a:int|None=None, city_b:int|None=None, date_f
     if u.role!='tourist_analyst':raise HTTPException(403,'Недоступно для выбранной роли')
     result=territory_data(db,city_a,city_b,date_from,date_to)
     return StreamingResponse(make_dynamics_workbook(result),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="lokatsiya-tour-dynamics.xlsx"','Cache-Control':'no-store'})
+
+
+# Second and third tourist-analyst tabs.
+from .analyst_pages import objects_topics_data, sentiment_data, workbook
+
+@app.get('/api/objects-topics')
+def objects_topics(city_id:int|None=None, category_ids:str='', season:str='Все', date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),db:DBSession=Depends(get_db),_u:User=Depends(current_user)):
+    try:cats=[int(x) for x in category_ids.split(',') if x]
+    except ValueError:raise HTTPException(422,'Неверная категория')
+    return objects_topics_data(db,city_id,cats,season,date_from,date_to)
+
+@app.get('/api/export/objects-topics.xlsx')
+def objects_topics_export(city_id:int|None=None,category_ids:str='',season:str='Все',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),db:DBSession=Depends(get_db),u:User=Depends(current_user)):
+    if u.role!='tourist_analyst':raise HTTPException(403,'Недоступно для роли')
+    try:cats=[int(x) for x in category_ids.split(',') if x]
+    except ValueError:raise HTTPException(422,'Неверная категория')
+    return StreamingResponse(workbook('objects',objects_topics_data(db,city_id,cats,season,date_from,date_to)),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="lokatsiya-tour-objects-topics.xlsx"','Cache-Control':'no-store'})
+
+@app.get('/api/problems-perception')
+def problems_perception(city_id:int|None=None,object_id:int|None=None,object_ids:str='',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),compare_from:date|None=None,compare_to:date|None=None,topic:str|None=None,characteristic:str|None=None,db:DBSession=Depends(get_db),_u:User=Depends(current_user)):
+    try:ids=[int(x) for x in object_ids.split(',') if x]
+    except ValueError:raise HTTPException(422,'Неверный объект')
+    return sentiment_data(db,city_id,object_id,ids,date_from,date_to,compare_from,compare_to,topic,characteristic)
+
+@app.get('/api/export/problems-perception.xlsx')
+def problems_perception_export(city_id:int|None=None,object_id:int|None=None,object_ids:str='',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),compare_from:date|None=None,compare_to:date|None=None,topic:str|None=None,characteristic:str|None=None,db:DBSession=Depends(get_db),u:User=Depends(current_user)):
+    if u.role!='tourist_analyst':raise HTTPException(403,'Недоступно для роли')
+    try:ids=[int(x) for x in object_ids.split(',') if x]
+    except ValueError:raise HTTPException(422,'Неверный объект')
+    return StreamingResponse(workbook('perception',sentiment_data(db,city_id,object_id,ids,date_from,date_to,compare_from,compare_to,topic,characteristic)),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="lokatsiya-tour-problems-perception.xlsx"','Cache-Control':'no-store'})
+
+@app.get('/api/analytic-options')
+def analytic_options(db:DBSession=Depends(get_db),_u:User=Depends(current_user)):
+    return {'categories':[{'id':k,'name':v} for k,v in db.execute(select(Category.category_id,Category.category_name).order_by(Category.category_name))],
+            'topics':list(db.scalars(select(ReviewDetail.topic).distinct().order_by(ReviewDetail.topic))),
+            'characteristics':list(db.scalars(select(ReviewDetail.characteristic).where(ReviewDetail.characteristic.is_not(None)).distinct().order_by(ReviewDetail.characteristic)))}

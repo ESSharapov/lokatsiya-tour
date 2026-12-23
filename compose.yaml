@@ -31,3 +31,4 @@ services:
     ports: ['5173:5173']
 volumes:
   tour_db_v15:
+    name: ${TOUR_DB_VOLUME:-lokatsiya-tour-iteration-15_tour_db_v15}

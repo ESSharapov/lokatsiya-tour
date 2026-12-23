@@ -2,7 +2,7 @@
 import csv
 from datetime import datetime
 from pathlib import Path
-from sqlalchemy import select
+from sqlalchemy import select, func, text
 from .db import Base, engine, SessionLocal
 from .models import City, Category, TouristObject, ObjectDetail, Platform, Review, ReviewDetail
 
@@ -24,6 +24,14 @@ def import_all():
     Base.metadata.create_all(engine)
     counts = {}
     with SessionLocal.begin() as db:
+        # Serialize first-run imports in PostgreSQL: prevents two backend instances
+        # from inserting the same IDs concurrently. Never drop user tables.
+        if db.bind.dialect.name == 'postgresql':
+            db.execute(text('SELECT pg_advisory_xact_lock(16052026)'))
+        expected = ((City,24),(Category,6),(Platform,3),(TouristObject,50),
+                    (ObjectDetail,50),(Review,4524),(ReviewDetail,13544))
+        if all(db.scalar(select(func.count()).select_from(cls)) == n for cls,n in expected):
+            return {cls.__tablename__: n for cls,n in expected}
         for filename, cls, pkname, cols in [
             ('cities.csv', City, 'city_id', ('city_id', 'city_name')),
             ('object_category.csv', Category, 'category_id', ('category_id', 'category_name')),
