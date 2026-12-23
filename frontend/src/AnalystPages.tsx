@@ -1,3 +1,4 @@
+import {HelpHeading} from './Help';
 import {SortableTable} from './SortableTable';
 import {ResetFilters} from './ResetFilters';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
@@ -25,7 +26,7 @@ const n=(x:number|null|undefined,d=2)=>x==null?'—':x.toLocaleString('ru-RU',{m
 const pct2=(x:number|null|undefined)=>x==null?'—':x.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
 const median=(values:number[])=>{const a=[...values].sort((x,y)=>x-y);if(!a.length)return 0;const k=Math.floor(a.length/2);return a.length%2?a[k]:(a[k-1]+a[k])/2};
 const base={animationDuration:260,textStyle:{fontFamily:'Arial,sans-serif'},grid:{top:30,left:165,right:38,bottom:40,containLabel:false},tooltip:{trigger:'axis' as const},xAxis:{axisLabel:{color:'#677789'}},yAxis:{axisLabel:{color:'#677789'}}};
-export function Card({title,children}:{title:string,children:ReactNode}){return <section className="panel analyst-card"><h2 className="panel-heading">{title}</h2>{children}</section>}
+export function Card({title,children}:{title:string,children:ReactNode}){return <section className="panel analyst-card"><HelpHeading title={title}/>{children}</section>}
 export function Loading({busy,error}:{busy:boolean,error:string}){return <>{error&&<div className="error-banner" role="alert">{error}</div>}{busy&&<div className="dynamics-loading">Обновление данных…</div>}</>}
 export function Notes({items}:{items?:string[]}){return <div className="dynamics-notes"><Info size={18}/><div>{items?.map((t,i)=><p key={i}>{t}</p>)}</div></div>}
 export function useOptions(){const [choices,setChoices]=useState<FilterChoices>({cities:[],objects:[],platforms:[]});const [extra,setExtra]=useState<Options>({categories:[],topics:[],characteristics:[]});useEffect(()=>{api<FilterChoices>('/filters').then(setChoices).catch(()=>{});api<Options>('/analytic-options').then(setExtra).catch(()=>{})},[]);return {choices,extra}}

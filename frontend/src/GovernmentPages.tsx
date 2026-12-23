@@ -1,7 +1,7 @@
 import {SortableTable} from './SortableTable';
 import {blendedText} from './chartPresentation';
 import {ResetFilters} from './ResetFilters';
-import {useEffect,useMemo,useState,type ReactNode} from 'react';
+import {useEffect,useMemo,useState,type ReactNode,type CSSProperties} from 'react';
 import ReactECharts from './UnifiedChart';
 import {MapPinned,MessageSquare,Star,ThumbsDown,Percent} from 'lucide-react';
 import {api} from './api';
@@ -37,13 +37,13 @@ export function HorizontalBars({rows,unit,labelWidth=185,onSelect,selectedId,lim
  const widthChars=Math.max(16,Math.floor(labelWidth/7.4));
  const rowHeight=Math.max(30,...rows.map(r=>wrapLabel(r.name,widthChars).split('\n').length*15+11));
  const option={...base,tooltip:{trigger:'axis',confine:true,valueFormatter:(v:number|null)=>f(v)},grid:{left:labelWidth+12,right:80,top:12,bottom:35},xAxis:{type:'value',min:0,max:isPercent?Math.max(1,max*1.12):Math.ceil(max*1.12),axisLabel:{formatter:(v:number)=>isPercent?fmt(v,1)+'%':fmt(v)}},yAxis:{type:'category',inverse:true,data:rows.map(r=>r.name),axisLabel:{width:labelWidth,overflow:'break',interval:0,fontSize:11,lineHeight:14,formatter:(v:string)=>wrapLabel(v,widthChars)},axisTick:{show:false},axisLine:{show:false}},series:[{type:'bar',name:unit,barMaxWidth:23,data:rows.map(r=>({value:r.value,itemStyle:{color:selectedId!=null&&r.id===selectedId?'#BE3205':blue}})),label:{show:true,position:'right',fontSize:11,formatter:(p:{value:number|null})=>p.value==null?'':f(p.value)}}]};
- return <div className={'wide-chart-scroll '+(limitHeight?'government-chart-limit':'')}><ReactECharts option={option} style={{height:Math.max(220,rows.length*rowHeight+55),minWidth:Math.max(410,labelWidth+260)}} notMerge onEvents={onSelect?{click:(p:{dataIndex:number})=>{const id=rows[p.dataIndex]?.id;if(id!=null)onSelect(id)}}:undefined}/></div>;
+ return <div className={'wide-chart-scroll '+(limitHeight?'government-chart-limit':'')} style={limitHeight?{height:Math.min(495,Math.max(220,rows.length*rowHeight+55))}:undefined}><ReactECharts option={option} style={{height:Math.max(220,rows.length*rowHeight+55),minWidth:Math.max(410,labelWidth+260)}} notMerge onEvents={onSelect?{click:(p:{dataIndex:number})=>{const id=rows[p.dataIndex]?.id;if(id!=null)onSelect(id)}}:undefined}/></div>;
 }
 export function HeatTable({columns,rows,isPercent=false,unit='Количество отзывов'}:{columns:string[],rows:HeatRow[],isPercent?:boolean,unit?:string}){
  if(!rows.length||!columns.length||!rows.some(r=>r.values.some(v=>v!=null)))return <Blank/>;
  const maximum=isPercent?100:Math.max(1,...rows.flatMap(r=>r.values.map(v=>v??0)));
  const show=(v:number|null)=>v==null?'—':isPercent?pct(v):fmt(v);
- return <><div className="heat-scroll"><table className="government-heat"><thead><tr><th> </th>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.name}><th scope="row">{r.name}</th>{columns.map((c,i)=>{const v=r.values[i]??null;const level=v==null?0:Math.min(1,v/maximum);return <td key={c} title={`${r.name} · ${c}: ${show(v)}${v==null?' (нет данных)':''}`} style={{background:v==null?'#F3F4F6':`rgba(59,130,246,${.06+.88*level})`,color:v==null?'#23364D':blendedText([59,130,246],.06+.88*level)}}>{show(v)}</td>})}</tr>)}</tbody></table></div><div className="heat-legend"><span>0</span><i/><span>{show(maximum)}</span><span>{unit} · — нет данных</span></div></>;
+ return <><div className="heat-scroll" style={{'--heat-natural-height':`${Math.min(540, Math.max(100,rows.length*38+46))}px`} as CSSProperties}><table className="government-heat"><thead><tr><th> </th>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.name}><th scope="row">{r.name}</th>{columns.map((c,i)=>{const v=r.values[i]??null;const level=v==null?0:Math.min(1,v/maximum);return <td key={c} title={`${r.name} · ${c}: ${show(v)}${v==null?' (нет данных)':''}`} style={{background:v==null?'#F3F4F6':`rgba(59,130,246,${.06+.88*level})`,color:v==null?'#23364D':blendedText([59,130,246],.06+.88*level)}}>{show(v)}</td>})}</tr>)}</tbody></table></div><div className="heat-legend"><span>0</span><i/><span>{show(maximum)}</span><span>{unit} · — нет данных</span></div></>;
 }
 function MonthlyInterest({cities}:{cities:CityRow[]}){
  if(!cities.length)return <Blank/>;
@@ -71,7 +71,7 @@ export function AspectBars({rows}:{rows:AspectRow[]}){
  const isPercent=mode==='percent';const values=(r:AspectRow,key:'positive'|'neutral'|'negative')=>isPercent?100*r[key]/r.total:r[key];
  const rowHeight=Math.max(32,...rows.map(r=>wrapLabel(r.name,27).split('\n').length*15+10));
  const option={...base,legend:{bottom:0},tooltip:{trigger:'axis',confine:true,valueFormatter:(v:number)=>isPercent?pct(v):fmt(v)},grid:{left:232,right:35,top:15,bottom:52},xAxis:{type:'value',min:0,max:isPercent?100:undefined,axisLabel:{formatter:(v:number)=>isPercent?fmt(v,0)+'%':fmt(v)}},yAxis:{type:'category',inverse:true,data:rows.map(r=>r.name),axisLabel:{width:218,overflow:'break',interval:0,lineHeight:14,fontSize:11,formatter:(v:string)=>wrapLabel(v,27)}},series:[{key:'positive',name:'Положительная',color:green},{key:'neutral',name:'Нейтральная',color:grey},{key:'negative',name:'Отрицательная',color:red}].map(s=>({name:s.name,type:'bar',stack:'total',barMaxWidth:23,itemStyle:{color:s.color},data:rows.map(r=>values(r,s.key as 'positive'|'neutral'|'negative')),label:{show:true,position:'inside',fontSize:10,color:'#FFFFFF',formatter:(p:{value:number})=>isPercent?(p.value>=14?pct(p.value):''):(p.value>=Math.max(2,...rows.map(r=>r.total*.12))?fmt(p.value):'')}}))};
- return <><div className="analyst-small-controls"><select aria-label="Показатель тональности характеристик" value={mode} onChange={e=>setMode(e.target.value as 'percent'|'count')}><option value="percent">Доля, %</option><option value="count">Количество наблюдений</option></select></div><div className="wide-chart-scroll government-chart-limit"><ReactECharts option={option} style={{minWidth:520,height:Math.max(270,rows.length*rowHeight+75)}} notMerge/></div></>;
+ return <><div className="analyst-small-controls"><select aria-label="Показатель тональности характеристик" value={mode} onChange={e=>setMode(e.target.value as 'percent'|'count')}><option value="percent">Доля, %</option><option value="count">Количество наблюдений</option></select></div><div className="wide-chart-scroll government-chart-limit" style={{height:Math.min(495,Math.max(270,rows.length*rowHeight+75))}}><ReactECharts option={option} style={{minWidth:520,height:Math.max(270,rows.length*rowHeight+75)}} notMerge/></div></>;
 }
 function SentimentTrend({a}:{a:Aggregate}){
  const rows=a.month_sentiment;

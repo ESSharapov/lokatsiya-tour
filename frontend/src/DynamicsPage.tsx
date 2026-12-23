@@ -1,3 +1,4 @@
+import {HelpHeading} from './Help';
 import {ResetFilters} from './ResetFilters';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import ReactECharts from './UnifiedChart';
@@ -14,7 +15,7 @@ type Data={date_from:string,date_to:string,coverage_from:string,coverage_to:stri
 const blue='#3B82F6',otherBlue='#1E40AF';
 const number=(n:number|null|undefined)=>n==null?'—':n.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
 function optionBase(){return {animationDuration:250,tooltip:{trigger:'axis' as const},legend:{top:1,textStyle:{fontSize:12}},grid:{left:53,right:25,top:45,bottom:45},textStyle:{fontFamily:'Inter, Arial, sans-serif'},xAxis:{axisLabel:{color:'#64748b',fontSize:11},axisLine:{lineStyle:{color:'#dbe0e6'}}},yAxis:{axisLabel:{color:'#64748b'},splitLine:{lineStyle:{color:'#eef0f3'}}}}}
-function Card({title,children}:{title:string,children:ReactNode}){return <section className="panel dynamics-card"><h2 className="panel-heading">{title}</h2>{children}</section>}
+function Card({title,children}:{title:string,children:ReactNode}){return <section className="panel dynamics-card"><HelpHeading title={title}/>{children}</section>}
 export default function DynamicsPage(){
  const [cities,setCities]=useState<FilterChoices['cities']>([]),[a,setA]=useState(''),[b,setB]=useState(''),[from,setFrom]=useState('2025-01-01'),[to,setTo]=useState('2025-12-31');
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[exporting,setExporting]=useState(false),[error,setError]=useState('');

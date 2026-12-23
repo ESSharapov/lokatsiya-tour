@@ -366,3 +366,18 @@ def test_researcher_perception_and_balance():
     w=load_workbook(io.BytesIO(r.content),read_only=True);assert w['Отзывы'].max_row==a['kpi']['reviews']+d['b']['kpi']['reviews']+1
     assert w['Изменение позитива'].max_row==len(d['comparison'])+1
     client.post('/api/auth/logout')
+
+
+def test_data_info_for_all_roles():
+    with TestClient(app) as c:
+        assert c.get('/api/data-info').status_code == 401
+        for role in ('tourist_analyst','government','investor','researcher'):
+            email=f'info25-{role}@example.com'
+            assert c.post('/api/auth/register',json={'email':email,'password':'x','role':role}).status_code==201
+            assert c.post('/api/auth/login',json={'email':email,'password':'x'}).status_code==200
+            response=c.get('/api/data-info')
+            assert response.status_code==200,response.text
+            d=response.json()
+            assert [d[k] for k in ('objects','ratings','reviews','thematic_records','platforms','categories')]==[50,223073,4524,13544,3,6]
+            assert d['date_from'] and d['date_to'] and d['date_from']<=d['date_to']
+            assert c.post('/api/auth/logout').status_code==200

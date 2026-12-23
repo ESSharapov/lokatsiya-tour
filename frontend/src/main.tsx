@@ -1,10 +1,11 @@
+import {HelpModal,HelpRole} from './Help';
 import {ResetContext} from './ResetFilters';
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 import {
   BarChart3,MapPin,UserRound,ChevronDown,LogOut,Download,TrendingUp,MessageCircle,Layers,
   Building2,Construction,CalendarDays,MapPinned,LayoutGrid,Database,ChartNoAxesCombined,
-  Menu,X,CheckCircle2,Star,MessageSquare,
+  Menu,X,CheckCircle2,Star,MessageSquare,BookOpen,
 } from 'lucide-react';
 import {api} from './api';
 import MapPanel from './MapPanel';
@@ -89,25 +90,26 @@ export function OverviewPage(){
  </div>
 }
 function App(){
- const [user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[nav,setNav]=useState<NavItem[]>([]),[tab,setTab]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[profileOpen,setProfileOpen]=useState(false),[resetVersion,setResetVersion]=useState(0);
+ const [user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[nav,setNav]=useState<NavItem[]>([]),[tab,setTab]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[profileOpen,setProfileOpen]=useState(false),[resetVersion,setResetVersion]=useState(0),[help,setHelp]=useState<'help'|'data'|null>(null);
  useEffect(()=>{api<User>('/auth/me').then(setUser).catch(()=>{}).finally(()=>setLoading(false))},[]);
  useEffect(()=>{if(!user)return;api<NavItem[]>('/navigation').then(x=>{setNav(x);setTab(t=>x.some(y=>y.id===t)?t:(x[0]?.id||''))}).catch(()=>{})},[user]);
- async function logout(){await api('/auth/logout',{method:'POST'}).catch(()=>{});setUser(null);setNav([]);setTab('')}
+ async function logout(){await api('/auth/logout',{method:'POST'}).catch(()=>{});setUser(null);setNav([]);setTab('');setHelp(null)}
  if(loading)return <div className="loading-screen">Загрузка «Локация Тур»…</div>;
  if(!user)return <Auth onLogin={setUser}/>;
- return <div className="app-shell">
+ return <HelpRole.Provider value={user.role}><div className="app-shell">
   <aside className={'sidebar '+(mobileMenu?'show':'')}>
    <div className="brand"><img src="/logo.png" alt=""/><strong>Локация<br/>Тур</strong><button className="mobile-close" onClick={()=>setMobileMenu(false)}><X/></button></div>
    <div className="role-area"><button className="role-button" onClick={()=>setProfileOpen(v=>!v)}><UserRound size={23}/><span>{user.role_name}</span><ChevronDown size={16}/></button>{profileOpen&&<div className="account-menu"><small>{user.email}</small><button onClick={logout}><LogOut size={16}/> Выйти</button></div>}</div>
    <nav className="sidebar-nav">{nav.map(t=><button key={t.id} className={'nav-link '+(tab===t.id?'active':'')} onClick={()=>{setTab(t.id);setMobileMenu(false)}}><NavIcon icon={t.icon}/><span>{t.title}</span></button>)}</nav>
-   <div className="sidebar-footer"><button onClick={logout}><LogOut size={16}/> Выход</button></div>
+   <div className="sidebar-footer"><button onClick={()=>{setHelp('help');setMobileMenu(false)}}><BookOpen size={16}/> Справка</button><button onClick={()=>{setHelp('data');setMobileMenu(false)}}><Database size={16}/> О данных</button><button onClick={logout}><LogOut size={16}/> Выход</button></div>
   </aside>
   {mobileMenu&&<button className="mobile-shade" aria-label="Закрыть меню" onClick={()=>setMobileMenu(false)}/>}
   <main className="workspace"><div className="mobile-header"><button onClick={()=>setMobileMenu(true)} aria-label="Открыть меню"><Menu/></button><img src="/logo.png" alt=""/><strong>Локация Тур</strong></div>
    <ResetContext.Provider value={()=>setResetVersion(v=>v+1)}><div className="page-body" key={`${user.role}:${tab}:${resetVersion}`}>{user.role==='tourist_analyst'&&tab==='territory_dynamics'?<DynamicsPage/>:user.role==='tourist_analyst'&&tab==='objects_topics'?<ObjectsTopicsPage/>:user.role==='tourist_analyst'&&tab==='problems_perception'?<ProblemsPerceptionPage/>:user.role==='government'&&(tab==='interest_geography'||tab==='priorities'||tab==='sentiment_seasons')?<GovernmentPage key={tab} page={tab}/>:user.role==='investor'&&(tab==='location_trends'||tab==='object_seasons'||tab==='potential')?<InvestorPage key={tab} page={tab}/>:user.role==='researcher'&&(tab==='interest_structure'||tab==='territory_compare'||tab==='perception_change')?<ResearcherPage key={tab} page={tab}/>:<div className="empty-section"><div className="empty-icon"><LayoutGrid size={30}/></div><h2>{nav.find(x=>x.id===tab)?.title||'Раздел'}</h2><p>Раздел пока не заполнен.</p></div>}
    </div></ResetContext.Provider>
   </main>
- </div>;
+ {help&&<HelpModal key={help} kind={help} roleName={user.role_name} nav={nav} onClose={()=>setHelp(null)}/>}
+ </div></HelpRole.Provider>;
 }
 
 createRoot(document.getElementById('root')!).render(<App/>);

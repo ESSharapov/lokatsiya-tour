@@ -36,7 +36,7 @@ ROLE_NAMES = {
     'investor': 'Инвестор/девелопер',
     'researcher': 'Аналитик предметной области',
 }
-app = FastAPI(title='Локация Тур API', version='22.0')
+app = FastAPI(title='Локация Тур API', version='25.0')
 PH = PasswordHasher()
 COOKIE = 'tour_session'
 GEOFILE = Path(__file__).resolve().parent.parent/'data'/'sverdlovskaya_oblast.csv'
@@ -343,3 +343,15 @@ def researcher_view(params=Depends(researcher_query)):
 @app.get('/api/export/researcher/{page}.xlsx')
 def researcher_export(params=Depends(researcher_query)):
     return StreamingResponse(researcher_workbook(researcher_data(**params,raw=True)),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="lokatsiya-tour-researcher-{params["page"]}.xlsx"','Cache-Control':'no-store'})
+
+
+@app.get('/api/data-info')
+def data_info(db:DBSession=Depends(get_db), _u:User=Depends(current_user)):
+    first,last=db.execute(select(func.min(Review.published_at),func.max(Review.published_at))).one()
+    return {'objects':db.scalar(select(func.count()).select_from(TouristObject)),
+            'ratings':db.scalar(select(func.coalesce(func.sum(ObjectDetail.rating_count),0))),
+            'reviews':db.scalar(select(func.count()).select_from(Review)),
+            'thematic_records':db.scalar(select(func.count()).select_from(ReviewDetail)),
+            'platforms':db.scalar(select(func.count()).select_from(Platform)),
+            'categories':db.scalar(select(func.count()).select_from(Category)),
+            'date_from':first,'date_to':last}

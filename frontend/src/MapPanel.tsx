@@ -41,7 +41,8 @@ export default function MapPanel({objects,onSelect,selectedId}:Props){
    });
    updateData(m,points.current,selectedRef.current);
   });
-  return()=>{active=false;m.remove();map.current=null}
+  const observer=new ResizeObserver(()=>m.resize());observer.observe(ref.current);
+  return()=>{active=false;observer.disconnect();m.remove();map.current=null}
  },[]);
  useEffect(()=>{if(map.current?.isStyleLoaded()) updateData(map.current,objects,selectedId)},[objects,selectedId]);
  return <div ref={ref} className="map-canvas" aria-label="Интерактивная карта туристических объектов"/>;
