@@ -243,7 +243,11 @@ def test_government_seasonality_and_comparison():
         if row['delta_pp'] is not None:
             assert row['delta_pp']==round(row['b_negative_percent']-row['a_negative_percent'],2)
     # Same calculation as the analyst endpoint for a matching selection.
-    other=client.get('/api/problems-perception'+query).json()
+    # The government role may no longer directly call the tourist-analyst endpoint.
+    assert client.get('/api/problems-perception'+query).status_code==403
+    with TestClient(app) as analyst:
+        assert analyst.post('/api/auth/login',json={'email':'test@example.com','password':'x'}).status_code==200
+        other=analyst.get('/api/problems-perception'+query).json()
     assert d['comparison']==other['comparison']
     assert a['kpi']['reviews']==other['a']['kpi']['reviews']
     partial=client.get('/api/government/sentiment-seasons?date_from=2025-07-05&date_to=2025-07-17').json()['a']
@@ -381,3 +385,93 @@ def test_data_info_for_all_roles():
             assert [d[k] for k in ('objects','ratings','reviews','thematic_records','platforms','categories')]==[50,223073,4524,13544,3,6]
             assert d['date_from'] and d['date_to'] and d['date_from']<=d['date_to']
             assert c.post('/api/auth/logout').status_code==200
+
+
+def test_admin_bootstrap_and_preview(monkeypatch):
+    from app.admin import bootstrap_admin
+    from app.db import SessionLocal
+    from app.models import User
+    from sqlalchemy import select
+    monkeypatch.setenv('ADMIN_EMAIL','admin26@example.com')
+    monkeypatch.setenv('ADMIN_PASSWORD','a-unique-admin-secret-26')
+    bootstrap_admin()
+    monkeypatch.setenv('ADMIN_PASSWORD','never-overwrite-this')
+    bootstrap_admin()
+    with SessionLocal() as db:
+        assert len(list(db.scalars(select(User).where(User.role=='admin'))))==1
+    with TestClient(app) as c:
+        assert c.get('/api/admin/overview').status_code==401
+        assert c.post('/api/auth/register',json={'email':'evil@example.com','password':'x','role':'admin'}).status_code==422
+        assert 'admin' not in [r['id'] for r in c.get('/api/roles').json()]
+        assert c.post('/api/auth/login',json={'email':'test@example.com','password':'x'}).status_code==200
+        assert c.get('/api/admin/overview').status_code==403
+        assert c.get('/api/navigation?preview=government').status_code==403
+        assert c.post('/api/admin/backups').status_code==403
+        assert c.post('/api/auth/login',json={'email':'admin26@example.com','password':'never-overwrite-this'}).status_code==401
+        r=c.post('/api/auth/login',json={'email':'admin26@example.com','password':'a-unique-admin-secret-26'});assert r.status_code==200,r.text
+        assert r.json()['role']=='admin'
+        assert len(c.get('/api/navigation').json())==6
+        for role,endpoint in [('tourist_analyst','/objects-topics'),('government','/government/interest-geography'),('investor','/investor/location-trends'),('researcher','/researcher/territory-compare')]:
+            assert len(c.get('/api/navigation?preview='+role).json())==3
+            assert c.get('/api'+endpoint).status_code==200
+        assert c.get('/api/export/government/interest-geography.xlsx').status_code==200
+        assert c.get('/api/export/objects-topics.xlsx').status_code==200
+        assert c.get('/api/export/investor/location-trends.xlsx').status_code==200
+        assert c.get('/api/export/researcher/territory-compare.xlsx').status_code==200
+        assert c.get('/api/auth/me').json()['role']=='admin'
+        overview=c.get('/api/admin/overview').json(); assert overview['version']=='26.0' and overview['updated_at']
+
+
+def test_admin_import_backup_and_restore():
+    from app.db import SessionLocal
+    from app.models import City
+    from app.import_data import import_all
+    with TestClient(app) as c:
+        assert c.post('/api/auth/login',json={'email':'admin26@example.com','password':'a-unique-admin-secret-26'}).status_code==200
+        def upload(content,apply=False,name='cities.csv'):
+            return c.post('/api/admin/data/import',params={'apply':str(apply).lower()},files=[('files',(name,content.encode(),'text/csv'))])
+        baseline=c.get('/api/admin/data').json()
+        city_csv=c.get('/api/admin/data/export/cities.csv'); assert city_csv.status_code==200
+        r=c.post('/api/admin/backups');assert r.status_code==200,r.text
+        bid=r.json()['id']; dump=c.get(f'/api/admin/backups/{bid}/download').json();assert len(dump['objects.csv'])==50 and 'users' not in dump
+        r=upload('city_id;city_name\n999;Тестовый город\n');assert r.status_code==200,r.text;assert r.json()[0]['added']==1
+        assert c.get('/api/admin/data').json()==baseline
+        assert upload('city_id;city_name\n999;Тестовый город\n999;Дубликат\n',True).status_code==422
+        assert upload('object_id;rating;rating_count\n999999;4.8;1\n',True,'object_detail.csv').status_code==422
+        assert c.get('/api/admin/data').json()==baseline
+        r=upload('city_id;city_name\n999;Тестовый город\n',True);assert r.status_code==200,r.text
+        assert import_all()['cities']==25
+        with SessionLocal() as db: assert db.get(City,999).city_name=='Тестовый город'
+        assert c.post(f'/api/admin/backups/{bid}/restore',json={'confirmation':'no'}).status_code==422
+        r=c.post(f'/api/admin/backups/{bid}/restore',json={'confirmation':'ВОССТАНОВИТЬ'});assert r.status_code==200,r.text
+        assert c.get('/api/admin/data').json()==baseline
+        assert len(c.get('/api/admin/backups').json())>=2
+        assert c.get('/api/auth/me').json()['role']=='admin'
+        assert c.get('/api/data-info').json()['updated_at']
+        assert any(e['status']=='Ошибка' for e in c.get('/api/admin/log').json())
+
+
+def test_admin_user_management_and_reset():
+    with TestClient(app) as admin, TestClient(app) as member:
+        assert admin.post('/api/auth/login',json={'email':'admin26@example.com','password':'a-unique-admin-secret-26'}).status_code==200
+        assert member.post('/api/auth/register',json={'email':'admin-test-user@example.com','password':'x','role':'investor'}).status_code==201
+        assert member.post('/api/auth/login',json={'email':'admin-test-user@example.com','password':'x'}).status_code==200
+        users=admin.get('/api/admin/users').json();assert all('password_hash' not in u for u in users)
+        uid=next(u['id'] for u in users if u['email']=='admin-test-user@example.com'); aid=next(u['id'] for u in users if u['role']=='admin')
+        assert admin.post(f'/api/admin/users/{aid}',json={'blocked':True}).status_code==403
+        assert admin.post(f'/api/admin/users/{uid}',json={'role':'admin'}).status_code==422
+        assert admin.post(f'/api/admin/users/{uid}',json={'role':'researcher'}).status_code==200
+        assert member.get('/api/auth/me').status_code==401
+        assert member.post('/api/auth/login',json={'email':'admin-test-user@example.com','password':'x'}).json()['role']=='researcher'
+        assert admin.post(f'/api/admin/users/{uid}',json={'blocked':True}).status_code==200
+        assert member.get('/api/auth/me').status_code==401
+        assert member.post('/api/auth/login',json={'email':'admin-test-user@example.com','password':'x'}).status_code==401
+        assert admin.post(f'/api/admin/users/{uid}',json={'blocked':False}).status_code==200
+        r=admin.post(f'/api/admin/users/{uid}',json={'reset_password':True});assert r.status_code==200,r.text
+        code=r.json()['reset_token'];assert code and r.headers['cache-control']=='no-store'
+        assert member.post('/api/auth/login',json={'email':'admin-test-user@example.com','password':'x'}).status_code==401
+        payload={'email':'admin-test-user@example.com','token':code,'password':'a-new-user-password'}
+        assert member.post('/api/auth/reset-password',json=payload).status_code==200
+        assert member.post('/api/auth/reset-password',json=payload).status_code==400
+        assert member.post('/api/auth/login',json={'email':payload['email'],'password':payload['password']}).status_code==200
+        assert code not in str(admin.get('/api/admin/log').json())

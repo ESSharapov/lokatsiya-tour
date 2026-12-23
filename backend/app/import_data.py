@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from sqlalchemy import select, func, text
 from .db import Base, engine, SessionLocal
-from .models import City, Category, TouristObject, ObjectDetail, Platform, Review, ReviewDetail
+from .models import City, Category, TouristObject, ObjectDetail, Platform, Review, ReviewDetail, AdminState
 
 DIR = Path(__file__).resolve().parent.parent / 'data'
 
@@ -28,6 +28,8 @@ def import_all():
         # from inserting the same IDs concurrently. Never drop user tables.
         if db.bind.dialect.name == 'postgresql':
             db.execute(text('SELECT pg_advisory_xact_lock(16052026)'))
+        if db.get(AdminState, "data_updated_at"):
+            return {cls.__tablename__: db.scalar(select(func.count()).select_from(cls)) for cls in (City,Category,Platform,TouristObject,ObjectDetail,Review,ReviewDetail)}
         expected = ((City,24),(Category,6),(Platform,3),(TouristObject,50),
                     (ObjectDetail,50),(Review,4524),(ReviewDetail,13544))
         if all(db.scalar(select(func.count()).select_from(cls)) == n for cls,n in expected):
@@ -72,6 +74,7 @@ def import_all():
             upsert(db, ReviewDetail, val['review_detail_id'], val)
         db.flush()
         counts['review_details'] = len(details)
+        db.add(AdminState(key='data_updated_at',value=datetime.utcnow().isoformat()+'Z'))
     return counts
 
 if __name__ == '__main__':

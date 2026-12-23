@@ -22,7 +22,7 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
 from .db import SessionLocal, Base, engine
-from .models import User, Session as AuthSession, City, Category, TouristObject, ObjectDetail, Platform, Review, ReviewDetail
+from .models import User, Session as AuthSession, City, Category, TouristObject, ObjectDetail, Platform, Review, ReviewDetail, UserBlock, AdminState, AdminEvent
 
 ROLE_TABS = {
     'tourist_analyst': [('objects_topics', 'Объекты и темы интереса', 'map-pinned'), ('territory_dynamics', 'Динамика и сравнение территорий', 'chart-no-axes-combined'), ('problems_perception', 'Проблемы и восприятие', 'message-circle')],
@@ -36,7 +36,7 @@ ROLE_NAMES = {
     'investor': 'Инвестор/девелопер',
     'researcher': 'Аналитик предметной области',
 }
-app = FastAPI(title='Локация Тур API', version='25.0')
+app = FastAPI(title='Локация Тур API', version='26.0')
 PH = PasswordHasher()
 COOKIE = 'tour_session'
 GEOFILE = Path(__file__).resolve().parent.parent/'data'/'sverdlovskaya_oblast.csv'
@@ -44,6 +44,8 @@ GEOFILE = Path(__file__).resolve().parent.parent/'data'/'sverdlovskaya_oblast.cs
 @app.on_event('startup')
 def init_db():
     Base.metadata.create_all(engine)
+    from .admin import bootstrap_admin
+    bootstrap_admin()
 
 def get_db():
     with SessionLocal() as db:
@@ -57,7 +59,7 @@ def current_user(token: Optional[str] = Cookie(None, alias=COOKIE), db: DBSessio
     if not sess or sess.expires_at <= datetime.utcnow():
         raise HTTPException(401, 'Сессия истекла')
     user = db.get(User, sess.user_id)
-    if not user:
+    if not user or db.get(UserBlock, user.id):
         raise HTTPException(401, 'Пользователь не найден')
     return user
 
@@ -69,7 +71,7 @@ class Registration(Credentials):
     role: str
 
 def profile(u):
-    return {'id':u.id, 'email':u.email, 'role':u.role, 'role_name':ROLE_NAMES.get(u.role, u.role)}
+    return {'id':u.id, 'email':u.email, 'role':u.role, 'role_name':('Администратор системы' if u.role=='admin' else ROLE_NAMES.get(u.role, u.role))}
 
 def start_session(response, db, u):
     token = secrets.token_urlsafe(36)
@@ -95,13 +97,14 @@ def register(payload: Registration, db: DBSession=Depends(get_db)):
         raise HTTPException(409, 'Такой email уже зарегистрирован')
     u = User(email=email, password_hash=PH.hash(payload.password), role=payload.role)
     db.add(u)
+    db.add(AdminEvent(actor=email,action='Регистрация пользователя',status='Успешно',detail=payload.role))
     db.commit()
     return {'message':'Аккаунт создан. Теперь войдите.'}
 
 @app.post('/api/auth/login')
 def login(payload: Credentials, response: Response, db: DBSession=Depends(get_db)):
     u = db.scalar(select(User).where(func.lower(User.email)==payload.email.strip().lower()))
-    if not u:
+    if not u or db.get(UserBlock, u.id):
         raise HTTPException(401, 'Неверный email или пароль')
     try:
         valid = PH.verify(u.password_hash, payload.password)
@@ -127,8 +130,12 @@ def logout(response: Response, token: Optional[str]=Cookie(None, alias=COOKIE), 
     return {'ok':True}
 
 @app.get('/api/navigation')
-def navigation(u: User=Depends(current_user)):
-    return [{'id':a,'title':b,'icon':c} for a,b,c in ROLE_TABS.get(u.role, [])]
+def navigation(preview: str|None=None, u: User=Depends(current_user)):
+    from .admin import ADMIN_TABS
+    if preview is not None and (u.role!='admin' or preview not in ROLE_TABS):
+        raise HTTPException(403,'Недоступно для выбранной роли')
+    tabs = ROLE_TABS.get(preview or u.role, ADMIN_TABS if u.role=='admin' else [])
+    return [{'id':a,'title':b,'icon':c} for a,b,c in tabs]
 
 @app.get('/api/filters')
 def filters(db:DBSession=Depends(get_db), _u: User=Depends(current_user)):
@@ -230,7 +237,7 @@ def make_excel(data, city_name, object_name, platform_name):
 
 @app.get('/api/export/overview.xlsx')
 def export_overview(city_id:int|None=None, object_id:int|None=None, date_from:date|None=None, date_to:date|None=None, platform_id:int|None=None, db:DBSession=Depends(get_db), u:User=Depends(current_user)):
-    if u.role!='tourist_analyst':
+    if u.role not in ('tourist_analyst','admin'):
         raise HTTPException(403,'Экспорт вкладки недоступен для этой роли')
     data=compute_dashboard(db,city_id,object_id,date_from,date_to,platform_id)
     city=db.get(City,city_id) if city_id is not None else None
@@ -245,13 +252,13 @@ from .dynamics import router as dynamics_router, territory_data, make_dynamics_w
 @app.get('/api/territory-dynamics')
 def territory_dynamics(city_a:int|None=None, city_b:int|None=None, date_from:date=date(2025,1,1), date_to:date=date(2025,12,31),
                        db:DBSession=Depends(get_db), u:User=Depends(current_user)):
-    if u.role!='tourist_analyst':raise HTTPException(403,'Недоступно для выбранной роли')
+    if u.role not in ('tourist_analyst','admin'):raise HTTPException(403,'Недоступно для выбранной роли')
     return territory_data(db,city_a,city_b,date_from,date_to)
 
 @app.get('/api/export/territory-dynamics.xlsx')
 def export_territory_dynamics(city_a:int|None=None, city_b:int|None=None, date_from:date=date(2025,1,1), date_to:date=date(2025,12,31),
                               db:DBSession=Depends(get_db), u:User=Depends(current_user)):
-    if u.role!='tourist_analyst':raise HTTPException(403,'Недоступно для выбранной роли')
+    if u.role not in ('tourist_analyst','admin'):raise HTTPException(403,'Недоступно для выбранной роли')
     result=territory_data(db,city_a,city_b,date_from,date_to)
     return StreamingResponse(make_dynamics_workbook(result),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="lokatsiya-tour-dynamics.xlsx"','Cache-Control':'no-store'})
 
@@ -261,26 +268,28 @@ from .analyst_pages import objects_topics_data, sentiment_data, workbook
 
 @app.get('/api/objects-topics')
 def objects_topics(city_id:int|None=None, category_ids:str='', season:str='Все', date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),db:DBSession=Depends(get_db),_u:User=Depends(current_user)):
+    if _u.role not in ('tourist_analyst','admin'): raise HTTPException(403,'Недоступно для роли')
     try:cats=[int(x) for x in category_ids.split(',') if x]
     except ValueError:raise HTTPException(422,'Неверная категория')
     return objects_topics_data(db,city_id,cats,season,date_from,date_to)
 
 @app.get('/api/export/objects-topics.xlsx')
 def objects_topics_export(city_id:int|None=None,category_ids:str='',season:str='Все',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),db:DBSession=Depends(get_db),u:User=Depends(current_user)):
-    if u.role!='tourist_analyst':raise HTTPException(403,'Недоступно для роли')
+    if u.role not in ('tourist_analyst','admin'):raise HTTPException(403,'Недоступно для роли')
     try:cats=[int(x) for x in category_ids.split(',') if x]
     except ValueError:raise HTTPException(422,'Неверная категория')
     return StreamingResponse(workbook('objects',objects_topics_data(db,city_id,cats,season,date_from,date_to)),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="lokatsiya-tour-objects-topics.xlsx"','Cache-Control':'no-store'})
 
 @app.get('/api/problems-perception')
 def problems_perception(city_id:int|None=None,object_id:int|None=None,object_ids:str='',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),compare_from:date|None=None,compare_to:date|None=None,topic:str|None=None,characteristic:str|None=None,db:DBSession=Depends(get_db),_u:User=Depends(current_user)):
+    if _u.role not in ('tourist_analyst','admin'): raise HTTPException(403,'Недоступно для роли')
     try:ids=[int(x) for x in object_ids.split(',') if x]
     except ValueError:raise HTTPException(422,'Неверный объект')
     return sentiment_data(db,city_id,object_id,ids,date_from,date_to,compare_from,compare_to,topic,characteristic)
 
 @app.get('/api/export/problems-perception.xlsx')
 def problems_perception_export(city_id:int|None=None,object_id:int|None=None,object_ids:str='',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),compare_from:date|None=None,compare_to:date|None=None,topic:str|None=None,characteristic:str|None=None,db:DBSession=Depends(get_db),u:User=Depends(current_user)):
-    if u.role!='tourist_analyst':raise HTTPException(403,'Недоступно для роли')
+    if u.role not in ('tourist_analyst','admin'):raise HTTPException(403,'Недоступно для роли')
     try:ids=[int(x) for x in object_ids.split(',') if x]
     except ValueError:raise HTTPException(422,'Неверный объект')
     return StreamingResponse(workbook('perception',sentiment_data(db,city_id,object_id,ids,date_from,date_to,compare_from,compare_to,topic,characteristic)),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="lokatsiya-tour-problems-perception.xlsx"','Cache-Control':'no-store'})
@@ -296,7 +305,7 @@ from .government import government_data, government_workbook
 
 
 def government_query(page:str, city_ids:str='',category_ids:str='',object_ids:str='',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),compare_from:date|None=None,compare_to:date|None=None,topic:str|None=None,characteristic:str|None=None,db:DBSession=Depends(get_db),u:User=Depends(current_user)):
-    if u.role!='government':raise HTTPException(403,'Недоступно для роли')
+    if u.role not in ('government','admin'):raise HTTPException(403,'Недоступно для роли')
     try:
         cities,categories,objects=([int(x) for x in s.split(',') if x] for s in (city_ids,category_ids,object_ids))
     except ValueError:raise HTTPException(422,'Неверный идентификатор фильтра')
@@ -315,7 +324,7 @@ def government_export(data=Depends(government_query)):
 from .investor import investor_data, investor_workbook
 
 def investor_query(page:str,city_a:int|None=None,city_b:int|None=None,category_ids:str='',object_ids:str='',season:str='Все',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),topic:str|None=None,characteristic:str|None=None,db:DBSession=Depends(get_db),u:User=Depends(current_user)):
-    if u.role!='investor':raise HTTPException(403,'Недоступно для роли')
+    if u.role not in ('investor','admin'):raise HTTPException(403,'Недоступно для роли')
     try:cats=[int(x) for x in category_ids.split(',') if x];objects=[int(x) for x in object_ids.split(',') if x]
     except ValueError:raise HTTPException(422,'Неверный фильтр')
     return investor_data(db,page,city_a,city_b,cats,objects,season,date_from,date_to,topic,characteristic)
@@ -331,7 +340,7 @@ def investor_export(data=Depends(investor_query)):
 from .researcher import researcher_data, researcher_workbook
 
 def researcher_query(page:str,city_ids:str='',category_ids:str='',object_ids:str='',platform_ids:str='',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),compare_from:date|None=None,compare_to:date|None=None,topic:str|None=None,characteristic:str|None=None,grain:str='month',db:DBSession=Depends(get_db),u:User=Depends(current_user)):
-    if u.role!='researcher':raise HTTPException(403,'Недоступно для роли')
+    if u.role not in ('researcher','admin'):raise HTTPException(403,'Недоступно для роли')
     try:ids=[[int(x) for x in s.split(',') if x] for s in (city_ids,category_ids,object_ids,platform_ids)]
     except ValueError:raise HTTPException(422,'Неверный фильтр')
     return dict(db=db,page=page,city_ids=ids[0],category_ids=ids[1],object_ids=ids[2],platform_ids=ids[3],date_from=date_from,date_to=date_to,compare_from=compare_from,compare_to=compare_to,topic=topic,characteristic=characteristic,grain=grain)
@@ -354,4 +363,11 @@ def data_info(db:DBSession=Depends(get_db), _u:User=Depends(current_user)):
             'thematic_records':db.scalar(select(func.count()).select_from(ReviewDetail)),
             'platforms':db.scalar(select(func.count()).select_from(Platform)),
             'categories':db.scalar(select(func.count()).select_from(Category)),
-            'date_from':first,'date_to':last}
+            'date_from':first,'date_to':last,'updated_at': (state.value if (state:=db.get(AdminState,'data_updated_at')) else None)}
+
+from .admin import router as admin_router, ResetRequest, reset_password
+app.include_router(admin_router)
+
+@app.post('/api/auth/reset-password')
+def password_reset(payload:ResetRequest,db:DBSession=Depends(get_db)):
+    return reset_password(db,payload)
