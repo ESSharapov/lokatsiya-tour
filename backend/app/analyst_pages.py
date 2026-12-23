@@ -88,6 +88,31 @@ def objects_topics_data(db,city_id=None,category_ids=(),season='Все',date_fro
                      'Тематические доли могут суммироваться более чем в 100%, поскольку отзыв содержит несколько тем.']}
 
 
+def all_time_interest_positive_matrix(db):
+    """Independent of *every* dashboard filter: all objects, all available reviews.
+
+    Interest is the lifetime Yandex rating count; positivity is measured only in
+    the observed text-review sample. Missing sample gets a null positivity rate.
+    """
+    objects = all_objects(db)
+    sentiments = defaultdict(lambda: Counter())
+    for oid, sentiment in db.execute(select(Review.object_id, Review.sentiment)):
+        sentiments[oid][sentiment] += 1
+    output = []
+    for obj in objects:
+        counts = sentiments[obj['object_id']]
+        total = sum(counts.values())
+        positives = counts[POSITIVE]
+        output.append({
+            'id': obj['object_id'], 'name': obj['object_name'],
+            'city_name': obj['city_name'], 'rating_count': obj['rating_count'],
+            'reviews': total, 'positive': positives,
+            'positive_percent': round(100 * positives / total, 2) if total else None,
+            'low_sample': total < 10,
+        })
+    return output
+
+
 def sentiment_data(db,city_id=None,object_id=None,object_ids=(),date_from=date(2025,1,1),date_to=date(2025,12,31),compare_from=None,compare_to=None,topic=None,characteristic=None):
     valid_range(date_from,date_to)
     if (compare_from is None) != (compare_to is None):raise HTTPException(422,'Укажите обе даты периода Б')
@@ -158,10 +183,29 @@ def sentiment_data(db,city_id=None,object_id=None,object_ids=(),date_from=date(2
                                'delta_pp':round(xb['negative_percent']-xa['negative_percent'],2) if xa and xb and xa['negative_percent'] is not None and xb['negative_percent'] is not None else None})
     return {'filters':{'city_id':city_id,'object_id':object_id,'object_ids':list(object_ids),'date_from':str(date_from),'date_to':str(date_to),
                        'compare_from':str(compare_from) if compare_from else None,'compare_to':str(compare_to) if compare_to else None,'topic':topic,'characteristic':characteristic},
-            'a':a,'b':b,'comparison':comparison,'infra_topics':sorted(INFRASTRUCTURE_TOPICS),
+            'a':a,'b':b,'comparison':comparison,'interest_positive_matrix':all_time_interest_positive_matrix(db),'infra_topics':sorted(INFRASTRUCTURE_TOPICS),
             'notes':['Общая тональность отзывов независима от тематического фильтра; смешанные отзывы учитываются отдельно.',
                      'Тональность характеристик рассчитывается по уникальным отзывам с характеристикой и соответствующей тональностью.',
-                     'Показатель интереса — число собранных отзывов, не количество посетителей. Небольшие выборки (менее 10 отзывов) отмечены.']}
+                     'Матрица «Интерес × позитив»: интерес — накопленные оценки Яндекс.Карт, позитив — доля положительных отзывов во всей доступной выборке. Период, территория, объект и тематические фильтры на матрицу не влияют. Небольшие выборки (< 10 отзывов) отмечены.']}
+
+
+def median_value(values):
+    values = sorted(values)
+    if not values: return 0
+    half = len(values) // 2
+    return values[half] if len(values) % 2 else (values[half-1] + values[half]) / 2
+
+
+def matrix_quadrant(point, points):
+    usable = [x for x in points if x['positive_percent'] is not None]
+    if point['positive_percent'] is None: return 'Нет отзывов'
+    x_mid = median_value([x['rating_count'] for x in usable])
+    y_mid = median_value([x['positive_percent'] for x in usable])
+    high_interest = point['rating_count'] >= x_mid
+    high_positive = point['positive_percent'] >= y_mid
+    return ('Особые' if high_interest and high_positive else
+            'Известные' if high_interest else
+            'Скромные' if high_positive else 'Малозаметные')
 
 
 def workbook(kind,data):
@@ -181,7 +225,7 @@ def workbook(kind,data):
         add('Показатели',['Период','Показатель','Значение'],[(label,k,v) for label,period in [('А',data['a']),('Б',data['b'])] if period for k,v in period['kpi'].items()])
         add('Тональность',['Период','Характеристика','Положительные','Нейтральные','Отрицательные','Всего'],[(label,x['name'],x['positive'],x['neutral'],x['negative'],x['total']) for label,p in [('А',data['a']),('Б',data['b'])] if p for x in p['aspects']])
         add('Проблемы',['Тип','Характеристика','Уникальных отзывов'],[(label,x['name'],x['reviews']) for label,field in [('Все','problems_all'),('Инфраструктура','problems_infrastructure')] for x in data['a'][field]])
-        add('Матрица',['Уровень','Название','Отзывы','Доля негатива, %'],[(label,x['name'],x['reviews'],x['negative_percent']) for label,field in [('Территория','matrix_territories'),('Объект','matrix_objects')] for x in data['a'][field]])
+        add('Матрица',['Объект','Территория','Оценок за всё время','Отзывов в выборке','Положительных отзывов','Доля позитива, %','Сектор'],[(x['name'],x['city_name'],x['rating_count'],x['reviews'],x['positive'],x['positive_percent'],matrix_quadrant(x, data['interest_positive_matrix'])) for x in data['interest_positive_matrix']])
         add('Объекты',['Название','Территория','Отзывы','Негативные','Доля негатива, %','Частая проблема'],[(o['object_name'],o['city_name'],o['reviews'],o['negative'],o['negative_percent'],o['main_problem']) for o in data['a']['objects']])
         add('Сравнение периодов',['Характеристика','Период А, %','Период Б, %','Изменение, п.п.'],[(x['name'],x['a_negative_percent'],x['b_negative_percent'],x['delta_pp']) for x in data['comparison']])
     for ws in wb:

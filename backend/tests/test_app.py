@@ -134,3 +134,21 @@ def test_problems_perception_export():
     w=load_workbook(io.BytesIO(r.content),read_only=True)
     assert w.sheetnames==['Параметры','Показатели','Тональность','Проблемы','Матрица','Объекты','Сравнение периодов']
     client.post('/api/auth/logout')
+
+def test_interest_positive_matrix_is_unfiltered_all_time_and_exported():
+    assert client.post('/api/auth/login',json={'email':'test@example.com','password':'x'}).status_code==200
+    original=client.get('/api/problems-perception').json()['interest_positive_matrix']
+    assert len(original)==50
+    assert sum(o['rating_count'] for o in original)==223073
+    assert sum(o['reviews'] for o in original)==4524
+    assert all(o['positive_percent'] is None or 0<=o['positive_percent']<=100 for o in original)
+    changed=client.get('/api/problems-perception?city_id=1&date_from=2024-01-05&date_to=2024-01-06&topic=Транспортная доступность&characteristic=Парковка').json()
+    assert changed['interest_positive_matrix']==original
+    r=client.get('/api/export/problems-perception.xlsx?city_id=1&date_from=2024-01-05&date_to=2024-01-06')
+    assert r.status_code==200,r.text
+    wb=load_workbook(io.BytesIO(r.content),read_only=True)
+    ws=wb['Матрица']
+    assert ws.max_row==51
+    assert list(next(ws.values))==['Объект','Территория','Оценок за всё время','Отзывов в выборке','Положительных отзывов','Доля позитива, %','Сектор']
+    assert set(row[6] for row in list(ws.values)[1:]) <= {'Особые','Известные','Скромные','Малозаметные','Нет отзывов'}
+    assert client.post('/api/auth/logout').status_code==200
