@@ -49,6 +49,18 @@ function FitRegion({ rings }: { rings: [number, number][][] }) {
   return null
 }
 
+function MapResize() {
+  const map = useMap()
+  useEffect(() => {
+    const host = map.getContainer()
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }))
+    observer.observe(host)
+    map.invalidateSize({ pan: false })
+    return () => observer.disconnect()
+  }, [map])
+  return null
+}
+
 function markerRadius(count: number) {
   // Square root scale ensures high-volume objects remain visually distinguishable.
   return Math.min(24, Math.max(4, 3 + Math.sqrt(Math.max(0, count)) / 9))
@@ -61,6 +73,7 @@ function ObjectMap({ region, objects }: { region: Region | null; objects: Object
       <MapContainer center={[57.0, 60.5]} zoom={7} minZoom={5} zoomControl={false} scrollWheelZoom={true} className="leaflet-map">
         <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <ZoomControl position="topright" />
+        <MapResize />
         {region && <><Polygon positions={region.rings} pathOptions={{ color: '#BE3205', weight: 2, opacity: .9, fillColor: '#BE3205', fillOpacity: .035 }} /><FitRegion rings={region.rings} /></>}
         {objects.map(o => <CircleMarker key={o.id} center={[o.latitude, o.longitude]} radius={markerRadius(o.rating_count)} pathOptions={{ color: '#fff', weight: 1, opacity: .85, fillColor: '#BE3205', fillOpacity: .75 }}>
           <Tooltip sticky direction="top" opacity={1} className="tour-tooltip"><div><strong>Название:</strong> {o.name}</div><div><strong>Категория:</strong> {o.category}</div><div><strong>Оценка:</strong> {o.rating.toLocaleString('ru-RU', { maximumFractionDigits: 2 })}</div><div><strong>Количество оценок:</strong> {o.rating_count.toLocaleString('ru-RU')}</div></Tooltip>
@@ -120,10 +133,10 @@ export function Overview() {
   function sort(k: SortKey) { if (sortKey === k) setSortDir(d => d === 'asc' ? 'desc' : 'asc'); else {setSortKey(k);setSortDir('asc')} }
   function changeCities(ids: number[]) {setCityIds(ids);setObjectIds([])}
   const cards = [
-    { label: 'Количество объектов', value: summary ? fmt(summary.object_count) : '—', icon: '⌖' },
-    { label: 'Количество оценок', value: summary ? fmt(summary.rating_count) : '—', icon: '☆' },
-    { label: 'Количество отзывов', value: summary ? fmt(summary.review_count) : '—', icon: '▤' },
-    { label: 'Средняя оценка', value: summary?.average_rating == null ? '—' : `${summary.average_rating.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} / 5`, icon: '★' },
+    { label: 'Количество объектов', value: summary ? fmt(summary.object_count) : '—' },
+    { label: 'Количество оценок', value: summary ? fmt(summary.rating_count) : '—' },
+    { label: 'Количество отзывов', value: summary ? fmt(summary.review_count) : '—' },
+    { label: 'Средняя оценка', value: summary?.average_rating == null ? '—' : summary.average_rating.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
   ]
   const columns: { key: SortKey; label: string; numeric?: boolean }[] = [
     {key:'name',label:'Название'}, {key:'city',label:'Населённый пункт'}, {key:'category',label:'Категория объекта'}, {key:'rating',label:'Средняя оценка',numeric:true}, {key:'rating_count',label:'Количество оценок',numeric:true}
@@ -136,8 +149,8 @@ export function Overview() {
       <MultiFilter label="Платформа отзывов" options={platforms} selected={platformIds} onChange={setPlatformIds} />
     </div>
     {error && <p role="alert" className="error">{error}</p>}
-    <div className="kpi-grid">{cards.map(c => <div key={c.label} className="kpi-card"><div className="kpi-icon" aria-hidden="true">{c.icon}</div><div><div className="kpi-label">{c.label}</div><div className="kpi-value">{c.value}</div></div></div>)}</div>
-    {loading ? <div className="placeholder">Загрузка карты…</div> : <ObjectMap region={region} objects={filteredObjects} />}
+    <div className="kpi-grid">{cards.map(c => <div key={c.label} className="kpi-card"><div><div className="kpi-label">{c.label}</div><div className="kpi-value">{c.value}</div></div></div>)}</div>
+    <div className="overview-middle"><div className="overview-middle-spacer" aria-hidden="true" />{loading ? <div className="placeholder">Загрузка карты…</div> : <ObjectMap region={region} objects={filteredObjects} />}</div>
     <section className="table-panel"><div className="table-heading"><h2>Туристические объекты</h2><span>В таблице: {filteredObjects.length}</span></div>
       <div className="table-scroll"><table className="objects-table"><thead><tr>{columns.map(c => <th key={c.key} className={c.numeric ? 'number' : ''}><button onClick={()=>sort(c.key)} type="button">{c.label} {sortKey===c.key ? sortDir==='asc'?'↑':'↓':'↕'}</button></th>)}</tr></thead><tbody>{sorted.map(o=><tr key={o.id}><td>{o.name}</td><td>{o.city}</td><td>{o.category}</td><td className="number">{o.rating.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:2})}</td><td className="number">{fmt(o.rating_count)}</td></tr>)}</tbody></table>{!sorted.length && <div className="table-status">Нет объектов по выбранным фильтрам</div>}</div>
     </section>

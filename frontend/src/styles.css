@@ -192,3 +192,36 @@
 .table-scroll { max-height: 460px; }
 @media (max-width: 1100px) { .overview-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 600px) { .workspace { padding: 10px 12px; } .topbar { padding: 12px; } .overview-filters { grid-template-columns: 1fr; } .kpi-grid { gap: 8px; } .kpi-card { padding: 11px; gap: 7px; } .kpi-icon { width: 33px; height: 33px; font-size: 20px; } .kpi-label { font-size: 10px; } .kpi-value { font-size: 18px; } .map-canvas { height: 460px; } }
+
+/* Iteration 10: agreed compact dashboard and content formatting */
+.overview-filters .field-filter { display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.overview-filters .field-filter > label { flex: 0 0 136px; width: 136px; margin: 0; font-size: 16px; font-weight: 600; }
+.overview-filters .field-filter .multi-trigger { flex: 1 1 0; width: auto; min-width: 0; }
+.overview-filters .field-filter .multi-menu { left: 148px; right: 12px; }
+.overview-filters .period-filter .date-range { flex: 1 1 0; min-width: 0; }
+.kpi-card { display: block; }
+.kpi-label { font-size: 16px; font-weight: 600; }
+.kpi-icon { display: none; }
+/* Equal-width columns: the map occupies the right half of the content area. */
+.overview-middle { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; margin-bottom: 14px; align-items: start; }
+.overview-middle .map-panel { width: 100%; margin-bottom: 0; }
+.map-canvas { height: clamp(344px, 44vh, 544px); }
+.table-scroll { max-height: 230px; }
+@media (max-width: 1400px) {
+  .overview-filters { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 760px) {
+  .overview-middle { grid-template-columns: minmax(0,1fr); }
+  .overview-middle-spacer { display: none; }
+  .overview-filters { grid-template-columns: 1fr; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .overview-filters .field-filter > label { flex-basis: 135px; width: 135px; }
+  .map-canvas { height: 368px; }
+}
+@media (max-width: 480px) {
+  .overview-filters .field-filter { flex-direction: column; align-items: stretch; }
+  .overview-filters .field-filter > label { width: auto; flex-basis: auto; }
+  .overview-filters .field-filter .multi-trigger, .overview-filters .period-filter .date-range { flex: auto; width: 100%; }
+  .overview-filters .field-filter .multi-menu { left: 12px; right: 12px; }
+  .kpi-label { font-size: 16px; }
+}
