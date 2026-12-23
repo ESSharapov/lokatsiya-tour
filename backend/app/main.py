@@ -9,7 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
 
-from .config import COOKIE_SECURE, ROLE_ANALYST, SESSION_DAYS
+from .config import COOKIE_SECURE, SESSION_DAYS
+from .roles import ROLE_TABS
 from .db import Base, engine, get_db
 from .models import Session, User, TouristObject, Category, City, ObjectDetail
 from .schemas import LoginRequest, RegisterRequest, UserResponse
@@ -55,7 +56,7 @@ def issue_session(response: Response, db: DBSession, user: User) -> None:
 
 @app.post('/api/auth/register', response_model=UserResponse, status_code=201)
 def register(data: RegisterRequest, db: DBSession = Depends(get_db)):
-    user = User(email=data.email, password_hash=password_hasher.hash(data.password), role=ROLE_ANALYST)
+    user = User(email=data.email, password_hash=password_hasher.hash(data.password), role=data.role)
     db.add(user)
     try:
         db.commit()
@@ -114,3 +115,12 @@ def tourist_objects(category_id: list[int] | None = Query(default=None), db: DBS
              'rating': detail.rating, 'rating_count': detail.rating_count,
              'latitude': obj.latitude, 'longitude': obj.longitude}
             for obj, city, category, detail in rows]
+
+
+@app.get('/api/navigation')
+def navigation(user: User = Depends(get_current_user)):
+    """Tabs are determined from the signed-in user, never client-supplied role."""
+    tabs = ROLE_TABS.get(user.role)
+    if tabs is None:
+        raise HTTPException(status_code=403, detail='Роль не поддерживается')
+    return {'role': user.role, 'tabs': tabs}

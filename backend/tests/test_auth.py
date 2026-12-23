@@ -30,7 +30,7 @@ def test_registration_login_logout_and_protection():
             'role': ROLE, 'email': 'another@example.com', 'password': ''
         }).status_code == 422
         assert client.post('/api/auth/register', json={
-            'role': 'Инвестор или девелопер', 'email': 'other@example.com', 'password': 'p'
+            'role': 'Неизвестная роль', 'email': 'other@example.com', 'password': 'p'
         }).status_code == 422
         with SessionLocal() as db:
             user = db.scalar(select(User).where(User.email == 'tester@example.com'))

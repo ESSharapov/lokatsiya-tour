@@ -1,6 +1,6 @@
 import re
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from .config import ROLE_ANALYST
+from .roles import ROLES
 
 EMAIL_RE = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
 
@@ -12,7 +12,7 @@ class RegisterRequest(BaseModel):
     @field_validator('role')
     @classmethod
     def check_role(cls, value: str) -> str:
-        if value != ROLE_ANALYST:
+        if value not in ROLES:
             raise ValueError('Недоступная роль')
         return value
 
