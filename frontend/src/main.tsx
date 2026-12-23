@@ -170,7 +170,7 @@ function App() {
           </label>}
           <label>Электронная почта<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="name@example.com" /></label>
           <label>Пароль<input type="password" autoComplete={screen === 'register' ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} required placeholder="Введите пароль" /></label>
-          {notice && <p className="notice" role="status">{notice}</p>}
+          {notice && <p className="notice success-notice" role="status"><span aria-hidden="true">✓</span>{notice}</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <button className="primary" disabled={busy} type="submit">{busy ? 'Проверка…' : screen === 'login' ? 'Войти' : 'Зарегистрироваться'}</button>
         </form>

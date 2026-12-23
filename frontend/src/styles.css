@@ -252,3 +252,25 @@
 .chart-empty {color:#657389;padding:30px;text-align:center; }
 @media (max-width:1100px) { .overview-middle {grid-template-columns:repeat(2,minmax(0,1fr));} .overview-middle .map-panel {grid-column:span 2;} }
 @media (max-width:760px) { .overview-middle {grid-template-columns:minmax(0,1fr);} .overview-middle .map-panel {grid-column:auto;} }
+
+/* Iteration 12: 12 pt = 16 px titles, tabs and accessible registration success */
+.tab { font-size: 12pt; font-weight: 600; }
+.overview-filters .field-filter > label, .kpi-label, .panel-heading h2, .table-heading h2 { font-size: 12pt; font-weight: 600; }
+.auth-page .success-notice, .success-notice {
+  display:flex; align-items:center; gap:9px; color:#BE3205;
+  background:#FFF0E8; border-radius:10px; padding:11px 13px;
+  font-size:14pt; font-weight:600; line-height:1.35;
+}
+.success-notice span { color:#BE3205; font-size:18px; font-weight:800; }
+/* True pie (not doughnut) with outside labels and a top-left legend. */
+.pie-chart-layout { display:grid; grid-template-columns:minmax(105px,0.82fr) minmax(0,1.45fr); gap:4px; align-items:start; justify-content:stretch; min-height:0; }
+.pie-legend { align-self:start; justify-self:start; padding-top:4px; width:100%; gap:9px; }
+.pie-legend > div { align-items:flex-start; font-size:12px; line-height:1.35; }
+.pie-legend span { white-space:normal; overflow:visible; text-overflow:clip; }
+.pie-graphic { display:block; width:100%; height:auto; min-width:0; overflow:visible; }
+.top-bars { gap:10px; padding-top:8px; }
+.top-bar-row { font-size:11px; gap:6px; }
+@media (max-width:680px) {
+  .pie-chart-layout { grid-template-columns:minmax(95px, 0.9fr) minmax(0,1.4fr); }
+  .tab { font-size:12pt; }
+}

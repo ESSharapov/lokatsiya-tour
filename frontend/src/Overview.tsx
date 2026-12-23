@@ -36,24 +36,78 @@ function MultiFilter({ label, options, selected, onChange, disabled = false }: {
   </div>
 }
 
+const CATEGORY_COLORS: Record<string, string> = {
+  'Природные объекты': '#168A5B',
+  'Культурные объекты': '#E65345',
+  'Архитектурные объекты': '#2878D0',
+  'Развлекательные объекты': '#F3A51C',
+  'Религиозные объекты': '#8456C7',
+  'Научные объекты': '#16A6B6',
+}
+const FALLBACK_COLORS = Object.values(CATEGORY_COLORS)
+
 function CategoryChart({objects}:{objects:ObjectRow[]}) {
   const counts = useMemo(() => {
     const byCategory = new Map<string,number>()
     objects.forEach(o => byCategory.set(o.category,(byCategory.get(o.category)||0)+1))
     return [...byCategory].sort((a,b)=>b[1]-a[1])
   },[objects])
-  const colors=['#BE3205','#e58b60','#eab5a3','#7c8798','#c7aa8d','#787665']
-  let angle=0
-  const total=objects.length
-  const slices=counts.map(([name,count],i)=>{const a=angle;angle+=count/total*100;return {name,count,color:colors[i%colors.length],start:a,end:angle}})
-  const gradient = total ? `conic-gradient(${slices.map(s=>`${s.color} ${s.start}% ${s.end}%`).join(',')})` : '#e5e7eb'
-  return <section className="chart-panel"><div className="panel-heading"><h2>Распределение объектов по категориям</h2></div>
-    {total ? <div className="pie-chart-layout"><div role="img" aria-label="Круговая диаграмма категорий объектов" className="pie-disc" style={{background:gradient}}><span>{total}</span></div>
-      <div className="pie-legend">{slices.map(s=><div key={s.name} title={`${s.name}: ${s.count}`}><i style={{background:s.color}}/><span>{s.name}</span><strong>{s.count}</strong></div>)}</div></div> : <p className="chart-empty">Нет объектов</p>}
+  const total = objects.length
+  const slices = useMemo(() => {
+    let angle = -Math.PI / 2
+    return counts.map(([name,count],i) => {
+      const a0 = angle
+      const a1 = angle + count / total * Math.PI * 2
+      angle = a1
+      return {name,count,color:CATEGORY_COLORS[name] || FALLBACK_COLORS[i%FALLBACK_COLORS.length],a0,a1,mid:(a0+a1)/2,percent:count/total*100}
+    })
+  },[counts,total])
+  // Place percentage labels OUTSIDE the circle; distribute labels on each side to avoid overlap.
+  const labels = useMemo(() => {
+    const cx=142, cy=138, radius=85
+    const positions = slices.map((s,i) => {
+      const dx=Math.cos(s.mid), dy=Math.sin(s.mid)
+      return {i,side:dx>=0?'right' as const:'left' as const,idealY:cy+dy*112,y:cy+dy*112,
+        startX:cx+dx*radius,startY:cy+dy*radius,
+        bendX:cx+dx*(radius+13),bendY:cy+dy*(radius+13),
+        textX:dx>=0?270:14}
+    })
+    for (const side of ['left','right'] as const) {
+      const group=positions.filter(p=>p.side===side).sort((a,b)=>a.idealY-b.idealY)
+      const minimum=19
+      group.forEach((p,i)=>{p.y=Math.max(16,Math.min(260,p.idealY)); if(i)p.y=Math.max(p.y,group[i-1].y+minimum)})
+      if(group.length && group[group.length-1].y>260){
+        const excess=group[group.length-1].y-260
+        group.forEach(p=>p.y-=excess)
+      }
+    }
+    return positions
+  },[slices])
+  const arcPath=(a0:number,a1:number) => {
+    const cx=142,cy=138,r=85
+    // A single category is a full circle, which SVG arcs otherwise cannot depict.
+    if(a1-a0>=Math.PI*2-0.00001) return `M ${cx-r} ${cy} a ${r} ${r} 0 1 0 ${r*2} 0 a ${r} ${r} 0 1 0 ${-r*2} 0`
+    const p0=[cx+r*Math.cos(a0),cy+r*Math.sin(a0)]
+    const p1=[cx+r*Math.cos(a1),cy+r*Math.sin(a1)]
+    return `M ${cx} ${cy} L ${p0[0]} ${p0[1]} A ${r} ${r} 0 ${a1-a0>Math.PI?1:0} 1 ${p1[0]} ${p1[1]} Z`
+  }
+  return <section className="chart-panel category-chart"><div className="panel-heading"><h2>Распределение объектов по категориям</h2></div>
+    {total ? <div className="pie-chart-layout">
+      <div className="pie-legend" aria-label="Легенда категорий">
+        {slices.map(s=><div key={s.name} title={`${s.name}: ${s.count}`}><i style={{background:s.color}}/><span>{s.name}</span></div>)}
+      </div>
+      <svg className="pie-graphic" viewBox="0 0 284 276" role="img" aria-label={`Круговая диаграмма: ${slices.map(s=>`${s.name} — ${s.percent.toFixed(1)}%`).join('; ')}`}>
+        {slices.map(s=><path key={s.name} d={arcPath(s.a0,s.a1)} fill={s.color} stroke="#fff" strokeWidth="1.5"><title>{s.name}: {s.count} ({s.percent.toFixed(1)}%)</title></path>)}
+        {labels.map(p=>{const s=slices[p.i];return <g key={s.name}>
+          <path d={`M ${p.startX} ${p.startY} L ${p.bendX} ${p.bendY} L ${p.side==='right'?p.textX-4:p.textX+4} ${p.y}`} fill="none" stroke={s.color} strokeWidth="1.5"/>
+          <text x={p.textX} y={p.y} textAnchor={p.side==='right'?'start':'end'} dominantBaseline="central" fill="#293649" fontWeight="600" fontSize="12">{Number(s.percent.toFixed(1)).toLocaleString('ru-RU')}%</text>
+        </g>})}
+      </svg>
+    </div> : <p className="chart-empty">Нет объектов</p>}
   </section>
 }
 function TopObjectsChart({objects}:{objects:ObjectRow[]}) {
-  const top = useMemo(()=>[...objects].sort((a,b)=>b.rating_count-a.rating_count).slice(0,7),[objects])
+  const top = useMemo(()=>[...objects].sort((a,b)=>b.rating_count-a.rating_count).slice(0,10),[objects])
   const max=top[0]?.rating_count||1
   return <section className="chart-panel"><div className="panel-heading"><h2>Топ объектов по количеству оценок</h2></div>
     <div className="top-bars">{top.length?top.map(o=><div className="top-bar-row" key={o.id} title={`${o.name}: ${o.rating_count.toLocaleString('ru-RU')}`}>
