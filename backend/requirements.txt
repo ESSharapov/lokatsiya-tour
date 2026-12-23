@@ -1,6 +1,9 @@
-fastapi>=0.115,<1
-uvicorn[standard]>=0.30,<1
-SQLAlchemy>=2.0,<3
-psycopg[binary]>=3.2,<4
-argon2-cffi>=23.1,<26
-pydantic>=2.8,<3
+fastapi==0.115.12
+uvicorn[standard]==0.34.2
+SQLAlchemy==2.0.40
+psycopg[binary]==3.2.6
+argon2-cffi==23.1.0
+itsdangerous==2.2.0
+openpyxl==3.1.5
+pydantic==2.11.3
+python-multipart==0.0.20

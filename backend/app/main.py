@@ -1,200 +1,240 @@
-from datetime import datetime, timedelta, timezone
-from hashlib import sha256
+import hashlib
+import io
+import json
+import os
+import re
 import secrets
+from collections import Counter
+from datetime import datetime, timedelta, date
+from pathlib import Path
+from typing import Optional
 
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError, VerificationError
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from argon2.exceptions import VerifyMismatchError, InvalidHashError
+from fastapi import FastAPI, Depends, HTTPException, Response, Cookie, Query
+from fastapi.responses import StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 from sqlalchemy import select, func
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.utils import get_column_letter
 
-from .config import COOKIE_SECURE, SESSION_DAYS
-from .roles import ROLE_TABS
-from .db import Base, engine, get_db
-from .models import Session, User, TouristObject, Category, City, ObjectDetail, Platform, Review
-from .schemas import LoginRequest, RegisterRequest, UserResponse
+from .db import SessionLocal, Base, engine
+from .models import User, Session as AuthSession, City, Category, TouristObject, ObjectDetail, Platform, Review
 
-app = FastAPI(title='Локация Тур API', version='0.1.0')
-password_hasher = PasswordHasher()
-COOKIE_NAME = 'tour_session'
+ROLE_TABS = {
+    'tourist_analyst': [('overview', 'Обзор области', 'chart-column-increasing'), ('seasonality', 'Динамика и сезонность', 'trending-up'), ('perception', 'Отзывы и восприятие', 'message-circle'), ('territory_compare', 'Сравнение территорий', 'layers')],
+    'government': [('monitoring', 'Мониторинг территорий', 'map'), ('infrastructure', 'Инфраструктура и проблемы', 'construction'), ('changes', 'Изменения и сезонность', 'calendar-days')],
+    'investor': [('locations', 'Сравнение локаций', 'map-pinned'), ('interest', 'Интерес и сезонность', 'trending-up'), ('development', 'Характеристики и развитие', 'building-2')],
+    'researcher': [('coverage', 'Выборка и покрытие', 'scan'), ('coverage_2', 'Выборка и покрытие', 'layout-grid'), ('territory_periods', 'Сравнение территорий и периодов', 'chart-no-axes-combined'), ('export_data', 'Данные для выгрузки', 'download')],
+}
+ROLE_NAMES = {
+    'tourist_analyst': 'Аналитик туристической организации',
+    'government': 'Специалист органа власти',
+    'investor': 'Инвестор/девелопер',
+    'researcher': 'Аналитик предметной области',
+}
+app = FastAPI(title='Локация Тур API', version='14.0')
+PH = PasswordHasher()
+COOKIE = 'tour_session'
+GEOFILE = Path(__file__).resolve().parent.parent/'data'/'sverdlovskaya_oblast.csv'
 
 @app.on_event('startup')
-def create_tables():
-    # MVP bootstrap. Before production, replace with versioned Alembic migrations.
-    Base.metadata.create_all(bind=engine)
+def init_db():
+    Base.metadata.create_all(engine)
 
-@app.get('/api/health')
-def health():
-    return {'status': 'ok'}
+def get_db():
+    with SessionLocal() as db:
+        yield db
 
-def get_current_user(request: Request, db: DBSession = Depends(get_db)) -> User:
-    token = request.cookies.get(COOKIE_NAME)
+def current_user(token: Optional[str] = Cookie(None, alias=COOKIE), db: DBSession = Depends(get_db)):
     if not token:
-        raise HTTPException(status_code=401, detail='Требуется вход')
-    token_hash = sha256(token.encode()).hexdigest()
-    session = db.scalar(select(Session).where(Session.token_hash == token_hash))
-    if not session or session.expires_at < datetime.now(timezone.utc).replace(tzinfo=None):
-        raise HTTPException(status_code=401, detail='Сессия истекла')
-    user = db.get(User, session.user_id)
-    if user is None:
-        raise HTTPException(status_code=401, detail='Пользователь не найден')
+        raise HTTPException(401, 'Требуется вход')
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    sess = db.get(AuthSession, digest)
+    if not sess or sess.expires_at <= datetime.utcnow():
+        raise HTTPException(401, 'Сессия истекла')
+    user = db.get(User, sess.user_id)
+    if not user:
+        raise HTTPException(401, 'Пользователь не найден')
     return user
 
-def issue_session(response: Response, db: DBSession, user: User) -> None:
-    token = secrets.token_urlsafe(32)
-    db.add(Session(
-        user_id=user.id,
-        token_hash=sha256(token.encode()).hexdigest(),
-        expires_at=(datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)).replace(tzinfo=None),
-    ))
+class Credentials(BaseModel):
+    email: str
+    password: str
+
+class Registration(Credentials):
+    role: str
+
+def profile(u):
+    return {'id':u.id, 'email':u.email, 'role':u.role, 'role_name':ROLE_NAMES.get(u.role, u.role)}
+
+def start_session(response, db, u):
+    token = secrets.token_urlsafe(36)
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    db.add(AuthSession(token_hash=digest, user_id=u.id, expires_at=datetime.utcnow()+timedelta(days=7)))
     db.commit()
-    response.set_cookie(
-        COOKIE_NAME, token, httponly=True, secure=COOKIE_SECURE,
-        samesite='strict', max_age=SESSION_DAYS * 86400, path='/api',
-    )
+    response.set_cookie(COOKIE, token, max_age=7*86400, httponly=True, secure=os.getenv('COOKIE_SECURE')=='1', samesite='lax', path='/')
 
-@app.post('/api/auth/register', response_model=UserResponse, status_code=201)
-def register(data: RegisterRequest, db: DBSession = Depends(get_db)):
-    user = User(email=data.email, password_hash=password_hasher.hash(data.password), role=data.role)
-    db.add(user)
+@app.get('/api/roles')
+def roles():
+    return [{'id':k,'name':v} for k,v in ROLE_NAMES.items()]
+
+@app.post('/api/auth/register', status_code=201)
+def register(payload: Registration, db: DBSession=Depends(get_db)):
+    email = payload.email.strip().lower()
+    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+        raise HTTPException(422, 'Неверный формат email')
+    if not payload.password:
+        raise HTTPException(422, 'Введите пароль')
+    if payload.role not in ROLE_NAMES:
+        raise HTTPException(422, 'Выберите роль')
+    if db.scalar(select(User).where(func.lower(User.email)==email)):
+        raise HTTPException(409, 'Такой email уже зарегистрирован')
+    u = User(email=email, password_hash=PH.hash(payload.password), role=payload.role)
+    db.add(u)
+    db.commit()
+    return {'message':'Аккаунт создан. Теперь войдите.'}
+
+@app.post('/api/auth/login')
+def login(payload: Credentials, response: Response, db: DBSession=Depends(get_db)):
+    u = db.scalar(select(User).where(func.lower(User.email)==payload.email.strip().lower()))
+    if not u:
+        raise HTTPException(401, 'Неверный email или пароль')
     try:
-        db.commit()
-        db.refresh(user)
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(status_code=409, detail='Пользователь с таким email уже существует')
-    return user
+        valid = PH.verify(u.password_hash, payload.password)
+    except (VerifyMismatchError, InvalidHashError, ValueError):
+        valid = False
+    if not valid:
+        raise HTTPException(401, 'Неверный email или пароль')
+    start_session(response, db, u)
+    return profile(u)
 
-@app.post('/api/auth/login', response_model=UserResponse)
-def login(data: LoginRequest, response: Response, db: DBSession = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == data.email))
-    if user is None:
-        raise HTTPException(status_code=401, detail='Неверный email или пароль')
-    try:
-        password_hasher.verify(user.password_hash, data.password)
-    except (VerifyMismatchError, VerificationError):
-        raise HTTPException(status_code=401, detail='Неверный email или пароль')
-    issue_session(response, db, user)
-    return user
+@app.get('/api/auth/me')
+def me(u: User=Depends(current_user)):
+    return profile(u)
 
-@app.get('/api/auth/me', response_model=UserResponse)
-def me(user: User = Depends(get_current_user)):
-    return user
-
-@app.post('/api/auth/logout', status_code=204)
-def logout(request: Request, response: Response, db: DBSession = Depends(get_db), user: User = Depends(get_current_user)):
-    token = request.cookies.get(COOKIE_NAME)
-    db_session = db.scalar(select(Session).where(Session.token_hash == sha256(token.encode()).hexdigest()))
-    if db_session:
-        db.delete(db_session)
-        db.commit()
-    response.delete_cookie(COOKIE_NAME, path='/api', secure=COOKIE_SECURE, httponly=True, samesite='strict')
-    return Response(status_code=204, headers={'Set-Cookie': response.headers['set-cookie']})
-
-@app.get('/api/analytics/overview')
-def protected_placeholder(user: User = Depends(get_current_user)):
-    return {'message': 'Аналитика будет добавлена в следующей итерации', 'role': user.role}
-
-
-@app.get('/api/categories')
-def categories(db: DBSession = Depends(get_db), user: User = Depends(get_current_user)):
-    return [{'id': c.id, 'name': c.name} for c in db.scalars(select(Category).order_by(Category.id)).all()]
-
-@app.get('/api/objects')
-def tourist_objects(category_id: list[int] | None = Query(default=None), city_id: list[int] | None = Query(default=None), object_id: list[int] | None = Query(default=None), db: DBSession = Depends(get_db), user: User = Depends(get_current_user)):
-    query = (select(TouristObject, City, Category, ObjectDetail)
-        .join(City, TouristObject.city_id == City.id)
-        .join(Category, TouristObject.category_id == Category.id)
-        .join(ObjectDetail, ObjectDetail.object_id == TouristObject.id))
-    if category_id:
-        query = query.where(TouristObject.category_id.in_(category_id))
-    if city_id:
-        query = query.where(TouristObject.city_id.in_(city_id))
-    if object_id:
-        query = query.where(TouristObject.id.in_(object_id))
-    rows = db.execute(query.order_by(TouristObject.id)).all()
-    return [{'id': obj.id, 'name': obj.name, 'city_id': city.id,
-             'city': city.name, 'category_id': category.id, 'category': category.name,
-             'rating': detail.rating, 'rating_count': detail.rating_count,
-             'latitude': obj.latitude, 'longitude': obj.longitude}
-            for obj, city, category, detail in rows]
-
+@app.post('/api/auth/logout')
+def logout(response: Response, token: Optional[str]=Cookie(None, alias=COOKIE), db: DBSession=Depends(get_db)):
+    if token:
+        s = db.get(AuthSession, hashlib.sha256(token.encode()).hexdigest())
+        if s:
+            db.delete(s)
+            db.commit()
+    response.delete_cookie(COOKIE, path='/')
+    return {'ok':True}
 
 @app.get('/api/navigation')
-def navigation(user: User = Depends(get_current_user)):
-    """Tabs are determined from the signed-in user, never client-supplied role."""
-    tabs = ROLE_TABS.get(user.role)
-    if tabs is None:
-        raise HTTPException(status_code=403, detail='Роль не поддерживается')
-    return {'role': user.role, 'tabs': tabs}
+def navigation(u: User=Depends(current_user)):
+    return [{'id':a,'title':b,'icon':c} for a,b,c in ROLE_TABS.get(u.role, [])]
 
+@app.get('/api/filters')
+def filters(db:DBSession=Depends(get_db), _u: User=Depends(current_user)):
+    return {
+        'cities':[{'id':i,'name':n} for i,n in db.execute(select(City.city_id,City.city_name).order_by(City.city_name))],
+        'objects':[{'id':i,'name':n,'city_id':c} for i,n,c in db.execute(select(TouristObject.object_id,TouristObject.object_name,TouristObject.city_id).order_by(TouristObject.object_name))],
+        'platforms':[{'id':i,'name':n} for i,n in db.execute(select(Platform.platform_id,Platform.platform_name).order_by(Platform.platform_id))],
+    }
 
-@app.get('/api/cities')
-def list_cities(db: DBSession = Depends(get_db), user: User = Depends(get_current_user)):
-    return [{'id': c.id, 'name': c.name} for c in db.scalars(select(City).order_by(City.name)).all()]
+def get_objects(db:DBSession, city_id: int|None=None, object_id:int|None=None):
+    q = (select(TouristObject.object_id, TouristObject.object_name, TouristObject.city_id, City.city_name,
+                Category.category_id, Category.category_name, TouristObject.latitude, TouristObject.longitude,
+                ObjectDetail.rating, ObjectDetail.rating_count)
+         .join(City, City.city_id==TouristObject.city_id)
+         .join(Category, Category.category_id==TouristObject.category_id)
+         .join(ObjectDetail, ObjectDetail.object_id==TouristObject.object_id))
+    if city_id is not None:
+        q = q.where(TouristObject.city_id == city_id)
+    if object_id is not None:
+        q = q.where(TouristObject.object_id == object_id)
+    return [dict(row._mapping) for row in db.execute(q.order_by(TouristObject.object_name))]
 
-@app.get('/api/platforms')
-def list_platforms(db: DBSession = Depends(get_db), user: User = Depends(get_current_user)):
-    return [{'id': p.id, 'name': p.name} for p in db.scalars(select(Platform).order_by(Platform.id)).all()]
+def compute_dashboard(db, city_id=None, object_id=None, date_from=None, date_to=None, platform_id=None):
+    # Object count deliberately ignores object_id, period and platform.
+    city_object_rows = get_objects(db, city_id)
+    selected_rows = get_objects(db, city_id, object_id)
+    object_ids = [r['object_id'] for r in selected_rows]
+    reviews_count = 0
+    if object_ids:
+        q = select(func.count()).select_from(Review).where(Review.object_id.in_(object_ids))
+        if date_from:
+            q = q.where(Review.published_at >= date_from)
+        if date_to:
+            q = q.where(Review.published_at <= date_to)
+        if platform_id is not None:
+            q = q.where(Review.platform_id == platform_id)
+        reviews_count = db.scalar(q) or 0
+    rating_total = sum(r['rating_count'] for r in selected_rows)
+    mean_rating = round(sum(r['rating'] for r in selected_rows)/len(selected_rows),2) if selected_rows else None
+    breakdown_counter = Counter(r['category_name'] for r in selected_rows)
+    by_cat = [{'name':k,'count':v,'share':round(v/len(selected_rows)*100,2)} for k,v in sorted(breakdown_counter.items())] if selected_rows else []
+    top = sorted(selected_rows,key=lambda r:(-r['rating_count'],r['object_name']))[:10]
+    return {'kpi':{'objects':len(city_object_rows),'ratings':rating_total,'reviews':reviews_count,'avg_rating':mean_rating},
+            'objects':selected_rows,'categories':by_cat,'top':top,
+            'applied_filters':{'city_id':city_id,'object_id':object_id,'date_from':str(date_from) if date_from else None,'date_to':str(date_to) if date_to else None,'platform_id':platform_id}}
 
-@app.get('/api/region-boundary')
-def region_boundary(user: User = Depends(get_current_user)):
-    import ast
-    from pathlib import Path
+@app.get('/api/overview')
+def overview(city_id:int|None=None, object_id:int|None=None, date_from:date|None=None, date_to:date|None=None, platform_id:int|None=None, db:DBSession=Depends(get_db), _u:User=Depends(current_user)):
+    return compute_dashboard(db, city_id, object_id, date_from, date_to, platform_id)
+
+@app.get('/api/geojson')
+def geojson(_u:User=Depends(current_user)):
     import csv
-    file = Path(__file__).resolve().parents[1] / 'data/sverdlovskaya_oblast.csv'
-    with file.open(encoding='utf-8-sig', newline='') as f:
-        record = next(csv.DictReader(f, delimiter=';'))
-    # Source geometry is [latitude, longitude]. Leaflet accepts the same order.
-    rings = ast.literal_eval(record['region_polygon'])
-    return {'name': record['region_name'], 'rings': rings}
+    with GEOFILE.open(encoding='utf-8-sig',newline='') as fh:
+        data = next(csv.DictReader(fh,delimiter=';'))
+    coords = json.loads(data['region_polygon'])
+    # Original file stores [latitude, longitude]. Each ring needs closure.
+    rings=[]
+    for ring in coords:
+        points=[[float(pt[1]),float(pt[0])] for pt in ring]
+        if len(points)>2:
+            if points[0]!=points[-1]: points.append(points[0])
+            rings.append(points)
+    return {'type':'FeatureCollection','features':[{'type':'Feature','properties':{'name':data['region_name']},'geometry':{'type':'MultiPolygon','coordinates':[[ring] for ring in rings]}}]}
 
-@app.get('/api/overview/summary')
-def overview_summary(
-    city_id: list[int] | None = Query(default=None),
-    object_id: list[int] | None = Query(default=None),
-    platform_id: list[int] | None = Query(default=None),
-    date_from: str | None = None,
-    date_to: str | None = None,
-    db: DBSession = Depends(get_db), user: User = Depends(get_current_user)
-):
-    from datetime import date
-    try:
-        start = date.fromisoformat(date_from) if date_from else None
-        end = date.fromisoformat(date_to) if date_to else None
-    except ValueError:
-        raise HTTPException(status_code=422, detail='Неверный формат даты')
-    if start and end and start > end:
-        raise HTTPException(status_code=422, detail='Начало периода позже окончания')
+def make_excel(data, city_name, object_name, platform_name):
+    wb=Workbook()
+    overview=wb.active; overview.title='Показатели'
+    overview.append(['Локация Тур — Обзор области','Значение'])
+    overview.append(['Сформировано',datetime.now().strftime('%d.%m.%Y %H:%M')])
+    for name,value in [('Населённый пункт',city_name),('Объект',object_name),('Период с',data['applied_filters']['date_from'] or 'Все'),('Период по',data['applied_filters']['date_to'] or 'Все'),('Платформа отзывов',platform_name),('Количество объектов',data['kpi']['objects']),('Количество оценок',data['kpi']['ratings']),('Количество отзывов',data['kpi']['reviews']),('Средняя оценка',data['kpi']['avg_rating'])]:
+        overview.append([name,value])
+    rows=[('Туристические объекты',['Название','Населённый пункт','Категория','Средняя оценка','Количество оценок'],[[r['object_name'],r['city_name'],r['category_name'],r['rating'],r['rating_count']] for r in data['objects']]),
+          ('Распределение категорий',['Категория','Количество объектов','Доля, %'],[[r['name'],r['count'],r['share']] for r in data['categories']]),
+          ('Топ-10 объектов',['Название','Количество оценок'],[[r['object_name'],r['rating_count']] for r in data['top']]),
+          ('География',['Название','Широта','Долгота','Категория','Средняя оценка','Количество оценок'],[[r['object_name'],r['latitude'],r['longitude'],r['category_name'],r['rating'],r['rating_count']] for r in data['objects']])]
+    for title,header,body in rows:
+        sheet=wb.create_sheet(title)
+        sheet.append(header)
+        for row in body: sheet.append(row)
+    for sheet in wb:
+        sheet.freeze_panes='A2'
+        sheet.auto_filter.ref=sheet.dimensions
+        for cell in sheet[1]:
+            cell.font=Font(name='Aptos',size=11,color='FFFFFF',bold=True)
+            cell.fill=PatternFill('solid',fgColor='BE3205')
+            cell.alignment=Alignment(wrap_text=True,vertical='center')
+        sheet.row_dimensions[1].height=30
+        for col in sheet.columns:
+            letter=get_column_letter(col[0].column)
+            max_len=max(len(str(c.value or '')) for c in col)
+            sheet.column_dimensions[letter].width=min(max(14,max_len+3),55)
+        for row in sheet.iter_rows(min_row=2):
+            for cell in row:
+                cell.font=Font(name='Aptos',size=10,color='253047')
+                cell.alignment=Alignment(vertical='top',wrap_text=True)
+    buf=io.BytesIO(); wb.save(buf); buf.seek(0)
+    return buf
 
-    # Object count deliberately ignores object, period and platform filters.
-    base = select(TouristObject.id)
-    if city_id:
-        base = base.where(TouristObject.city_id.in_(city_id))
-    all_ids = list(db.scalars(base).all())
-    count_objects = len(all_ids)
-    chosen = set(all_ids) & set(object_id) if object_id else set(all_ids)
-    selected_ids = sorted(chosen)
-
-    ratings = 0
-    if selected_ids:
-        ratings = db.scalar(select(func.sum(ObjectDetail.rating_count)).where(ObjectDetail.object_id.in_(selected_ids))) or 0
-    query = select(func.count(Review.review_id))
-    if selected_ids:
-        query = query.where(Review.object_id.in_(selected_ids))
-    else:
-        query = query.where(Review.object_id == -1)
-    if platform_id:
-        query = query.where(Review.platform_id.in_(platform_id))
-    if start:
-        query = query.where(Review.published_at >= start)
-    if end:
-        query = query.where(Review.published_at <= end)
-    review_count = db.scalar(query) or 0
-    # Object ratings come from Yandex Maps snapshots; review period and platform do not affect them.
-    # Simple arithmetic mean across selected objects; no weighting by review volume.
-    average = (db.scalar(select(func.avg(ObjectDetail.rating)).where(ObjectDetail.object_id.in_(selected_ids)))
-               if selected_ids else None)
-    return {'object_count': count_objects, 'rating_count': int(ratings),
-            'review_count': int(review_count), 'average_rating': round(float(average), 2) if average is not None else None}
+@app.get('/api/export/overview.xlsx')
+def export_overview(city_id:int|None=None, object_id:int|None=None, date_from:date|None=None, date_to:date|None=None, platform_id:int|None=None, db:DBSession=Depends(get_db), u:User=Depends(current_user)):
+    if u.role!='tourist_analyst':
+        raise HTTPException(403,'Экспорт вкладки недоступен для этой роли')
+    data=compute_dashboard(db,city_id,object_id,date_from,date_to,platform_id)
+    city=db.get(City,city_id) if city_id is not None else None
+    obj=db.get(TouristObject,object_id) if object_id is not None else None
+    platform=db.get(Platform,platform_id) if platform_id is not None else None
+    buf=make_excel(data,city.city_name if city else 'Все',obj.object_name if obj else 'Все',platform.platform_name if platform else 'Все')
+    return StreamingResponse(buf,media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="lokatsiya-tour-overview.xlsx"','Cache-Control':'no-store'})

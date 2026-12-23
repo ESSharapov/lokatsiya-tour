@@ -1,183 +1,106 @@
-import React, { useEffect, useState } from 'react'
-import { createRoot } from 'react-dom/client'
-import './styles.css'
-import { Overview } from './Overview'
+import {useEffect,useMemo,useState,type FormEvent} from 'react';
+import {createRoot} from 'react-dom/client';
+import {
+  BarChart3,MapPin,UserRound,ChevronDown,LogOut,Download,TrendingUp,MessageCircle,Layers,
+  Building2,Construction,CalendarDays,MapPinned,LayoutGrid,Database,ChartNoAxesCombined,
+  Menu,X,CheckCircle2,Star,MessageSquare,
+} from 'lucide-react';
+import {api} from './api';
+import MapPanel from './MapPanel';
+import {CategoryPie,TopChart} from './Charts';
+import type {User,NavItem,FilterChoices,Overview,FilterState} from './types';
+import {emptyFilter,queryString} from './types';
+import './styles.css';
 
-const ROLES = [
-  'Аналитик туристической организации',
-  'Специалист органа власти',
-  'Инвестор/девелопер',
-  'Аналитик предметной области'
-] as const
-
-const ROLE_HINTS: Record<string, { audience: string; questions: string[] }> = {
-  'Аналитик туристической организации': {
-    audience: 'Для туроператоров, туристических организаций и специалистов, работающих с туристическими направлениями.',
-    questions: ['Какие туристические объекты наиболее популярны?', 'Как меняется туристический интерес по сезонам?', 'Что посетителям нравится и не нравится?', 'Как сравниваются туристические территории?']
-  },
-  'Специалист органа власти': {
-    audience: 'Для сотрудников органов власти и организаций, отвечающих за развитие туризма и территорий.',
-    questions: ['Какие территории нуждаются во внимании?', 'Какие инфраструктурные проблемы чаще отмечают туристы?', 'Как меняются показатели территорий?', 'Где заметны сезонные колебания?']
-  },
-  'Инвестор/девелопер': {
-    audience: 'Для инвесторов, девелоперов и команд, оценивающих перспективность туристических локаций.',
-    questions: ['Какие локации перспективны для развития?', 'Где наблюдается устойчивый туристический интерес?', 'Какими характеристиками обладают локации?', 'Какие направления развития стоит дополнительно изучить?']
-  },
-  'Аналитик предметной области': {
-    audience: 'Для исследователей, аналитиков и специалистов, работающих с туристическими данными.',
-    questions: ['Какие объекты и территории представлены в выборке?', 'Насколько полно представлены данные?', 'Как сравнивать территории и периоды?', 'Какие данные доступны для последующего анализа?']
-  }
+const ROLES=[
+ {id:'tourist_analyst',name:'Аналитик туристической организации',who:'Для туроператоров, туристических организаций и специалистов, работающих с туристическими направлениями.',questions:['Какие туристические объекты наиболее популярны?','Как меняется туристический интерес по сезонам?','Что посетителям нравится и не нравится?','Как сравниваются туристические территории?']},
+ {id:'government',name:'Специалист органа власти',who:'Для сотрудников органов власти и организаций, отвечающих за развитие туризма и территорий.',questions:['Какие территории нуждаются во внимании?','Какие инфраструктурные проблемы чаще отмечают туристы?','Как меняются показатели территорий?','Где заметны сезонные колебания?']},
+ {id:'investor',name:'Инвестор/девелопер',who:'Для инвесторов, девелоперов и команд, оценивающих перспективность туристических локаций.',questions:['Какие локации перспективны для развития?','Где наблюдается устойчивый туристический интерес?','Какими характеристиками обладают локации?','Какие направления развития стоит дополнительно изучить?']},
+ {id:'researcher',name:'Аналитик предметной области',who:'Для исследователей, аналитиков и специалистов, работающих с туристическими данными.',questions:['Какие объекты и территории представлены в выборке?','Насколько полно представлены данные?','Как сравнивать территории и периоды?','Какие данные доступны для последующего анализа?']}
+];
+function NavIcon({icon}:{icon:string}){
+ const icons:Record<string,typeof MapPin>={'chart-column-increasing':BarChart3,'trending-up':TrendingUp,'message-circle':MessageCircle,'layers':Layers,'map':MapPin,'construction':Construction,'calendar-days':CalendarDays,'map-pinned':MapPinned,'building-2':Building2,'scan':Database,'layout-grid':LayoutGrid,'chart-no-axes-combined':ChartNoAxesCombined,'download':Download};
+ const Comp=icons[icon]||BarChart3;return <Comp size={19} strokeWidth={1.9}/>;
 }
-
-type User = { id: number; email: string; role: string }
-type Tab = { id: string; label: string; view: 'objects' | 'placeholder' }
-type Navigation = { role: string; tabs: Tab[] }
-type Screen = 'login' | 'register'
-function TabIcon({ index }: { index: number }) {
-  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
-  const shapes = [
-    <><path d="M4 20V12M10 20V7M16 20V4M22 20V10"/></>,
-    <><path d="m3 17 6-6 4 3 8-9"/><path d="M16 5h5v5"/></>,
-    <><path d="M20 17a3 3 0 0 1-3 3H8l-5 2v-5a3 3 0 0 1-1-2V7a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v7a3 3 0 0 1-2 3Z"/></>,
-    <><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></>,
-  ]
-  return <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" {...common}>{shapes[index % shapes.length]}</svg>
+function Auth({onLogin}:{onLogin:(u:User)=>void}){
+ const [mode,setMode]=useState<'login'|'register'>('login'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[role,setRole]=useState(''),[err,setErr]=useState(''),[success,setSuccess]=useState(''),[loading,setLoading]=useState(false);
+ const selected=ROLES.find(r=>r.id===role);
+ async function submit(e:FormEvent){e.preventDefault();setErr('');setSuccess('');setLoading(true);try{
+  if(mode==='register'){await api('/auth/register',{method:'POST',body:JSON.stringify({email,password,role})});setMode('login');setRole('');setSuccess('Аккаунт создан. Теперь войдите.');setPassword('')}
+  else{const u=await api<User>('/auth/login',{method:'POST',body:JSON.stringify({email,password})});onLogin(u)}
+ }catch(ex){setErr((ex as Error).message)}finally{setLoading(false)}}
+ return <main className="auth-page"><div className={'auth-stage '+(mode==='register'&&role?'expanded':'')}>
+  {mode==='register'&&selected&&<aside className="role-help"><div className="role-eyebrow">О выбранной роли</div><h2>{selected.name}</h2><h3>Кому подходит</h3><p>{selected.who}</p><h3>На какие вопросы поможет ответить приложение</h3><ul>{selected.questions.map(q=><li key={q}>{q}</li>)}</ul></aside>}
+  <div className="auth-card"><div className="auth-brand"><img src="/logo.png" alt="Локация Тур"/><div><strong>Локация <span>Тур</span></strong><small>Аналитика туристических объектов</small></div></div>
+   <h1>{mode==='login'?'Вход в приложение':'Регистрация'}</h1>
+   {success&&<div className="success-message"><CheckCircle2 size={18}/>{success}</div>}
+   {err&&<div className="error-message" role="alert">{err}</div>}
+   <form onSubmit={submit}>
+    {mode==='register'&&<label>Роль<select value={role} onChange={e=>setRole(e.target.value)} required><option value="">Выберите роль</option>{ROLES.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
+    <label>Электронная почта<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="example@mail.ru"/></label>
+    <label>Пароль<input type="password" autoComplete={mode==='login'?'current-password':'new-password'} value={password} onChange={e=>setPassword(e.target.value)} required placeholder="Введите пароль"/></label>
+    <button className="primary wide" disabled={loading} type="submit">{loading?'Проверка…':mode==='login'?'Войти':'Зарегистрироваться'}</button>
+   </form>
+   <p className="auth-switch">{mode==='login'?'Нет аккаунта?':'Уже зарегистрированы?'} <button onClick={()=>{setMode(mode==='login'?'register':'login');setErr('');setSuccess('');setRole('')}}>{mode==='login'?'Создать аккаунт':'Войти'}</button></p>
+  </div>
+ </div></main>
 }
-
-async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...init })
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({ detail: 'Ошибка соединения' }))
-    const detail = body.detail
-    throw new Error(typeof detail === 'string' ? detail : 'Проверьте введённые данные')
-  }
-  if (response.status === 204) return undefined as T
-  return response.json()
+function FilterBar({filters,setFilters,options,exporting,onExport}:{filters:FilterState,setFilters:(f:FilterState)=>void,options:FilterChoices,exporting:boolean,onExport:()=>void}){
+ const selectedObjects=options.objects.filter(o=>!filters.city_id||o.city_id===Number(filters.city_id));
+ return <div className="filter-toolbar">
+  <label className="toolbar-field"><span>Населённый пункт</span><select value={filters.city_id} onChange={e=>setFilters({...filters,city_id:e.target.value,object_id:''})}><option value="">Все</option>{options.cities.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+  <label className="toolbar-field"><span>Объект</span><select value={filters.object_id} onChange={e=>setFilters({...filters,object_id:e.target.value})}><option value="">Все объекты</option>{selectedObjects.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+  <div className="toolbar-dates"><span>Период отзывов</span><label aria-label="Период с"><input type="date" value={filters.date_from} onChange={e=>setFilters({...filters,date_from:e.target.value})}/></label><span>—</span><label aria-label="Период по"><input type="date" value={filters.date_to} onChange={e=>setFilters({...filters,date_to:e.target.value})}/></label></div>
+  <label className="toolbar-field"><span>Платформа отзывов</span><select value={filters.platform_id} onChange={e=>setFilters({...filters,platform_id:e.target.value})}><option value="">Все площадки</option>{options.platforms.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+  <button className="primary export-btn" onClick={onExport} disabled={exporting}><Download size={18}/>{exporting?'Формирование…':'Экспорт в Excel'}</button>
+ </div>
 }
-
-function App() {
-  const [user, setUser] = useState<User | null>(null)
-  const [checking, setChecking] = useState(true)
-  const [screen, setScreen] = useState<Screen>('login')
-  const [role, setRole] = useState<string>('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [nav, setNav] = useState<Navigation | null>(null)
-  const [activeTab, setActiveTab] = useState('')
-  const [navigationError, setNavigationError] = useState('')
-
-  useEffect(() => {
-    api<User>('/api/auth/me').then(setUser).catch(() => {}).finally(() => setChecking(false))
-  }, [])
-
-  useEffect(() => {
-    if (!user) { setNav(null); setActiveTab(''); setNavigationError(''); return }
-    let cancelled = false
-    setNav(null)
-    setNavigationError('')
-    api<Navigation>('/api/navigation')
-      .then(data => {
-        if (cancelled) return
-        setNav(data)
-        setActiveTab(data.tabs[0]?.id ?? '')
-      })
-      .catch(e => { if (!cancelled) setNavigationError(e instanceof Error ? e.message : 'Не удалось загрузить вкладки') })
-    return () => { cancelled = true }
-  }, [user])
-
-  function switchScreen(next: Screen) {
-    setScreen(next); setRole(''); setPassword(''); setError(''); setNotice('')
-  }
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault(); setError(''); setNotice(''); setBusy(true)
-    try {
-      if (screen === 'register') {
-        if (!role) { setError('Выберите роль'); return }
-        await api<User>('/api/auth/register', { method: 'POST', body: JSON.stringify({ role, email, password }) })
-        setPassword(''); setScreen('login'); setNotice('Аккаунт создан. Теперь войдите.')
-      } else {
-        const loggedIn = await api<User>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
-        setUser(loggedIn); setPassword('')
-      }
-    } catch (e) { setError(e instanceof Error ? e.message : 'Неизвестная ошибка') }
-    finally { setBusy(false) }
-  }
-
-  async function logout() {
-    setBusy(true); setError('')
-    try {
-      await api<void>('/api/auth/logout', { method: 'POST' })
-      setUser(null); switchScreen('login')
-    } catch (e) { setError(e instanceof Error ? e.message : 'Ошибка выхода') }
-    finally { setBusy(false) }
-  }
-
-  if (checking) return <main className="center"><p>Проверка сессии…</p></main>
-
-  if (user) {
-    const selected = nav?.tabs.find(t => t.id === activeTab)
-    return <main className="dashboard">
-      <header className="topbar"><div className="brand-row"><img src="/lokatsiya-logo.png" alt="" className="brand-logo"/><div><strong>Локация <span className="brand-highlight">Тур</span></strong><small>Аналитика туристических объектов</small></div></div>
-        <div className="account"><div className="account-ident"><span>{user.email}</span><small>{user.role}</small></div><button className="secondary" disabled={busy} onClick={logout}>Выйти</button></div>
-      </header>
-      <section className="workspace">
-        {navigationError && <p className="error" role="alert">{navigationError}</p>}
-        {!nav && !navigationError && <p role="status">Загрузка разделов…</p>}
-        {nav && <>
-          <nav className="tabs" aria-label="Разделы аналитики">
-            {nav.tabs.map((tab, index) => <button key={tab.id} type="button"
-              className={tab.id === activeTab ? 'tab active' : 'tab'}
-              aria-current={tab.id === activeTab ? 'page' : undefined}
-              aria-label={`${tab.label}, вкладка ${index + 1}`}
-              onClick={() => setActiveTab(tab.id)}><span className="tab-icon"><TabIcon index={index} /></span>{tab.label}</button>)}
-          </nav>
-          {selected?.view === 'objects' ? <Overview /> : <section className="tabcontent">
-            <div className="placeholder">Раздел пока пустой. Аналитические компоненты будут добавлены в следующих итерациях.</div>
-          </section>}
-        </>}
-        {error && <p className="error" role="alert">{error}</p>}
-      </section>
-    </main>
-  }
-
-  const hint = screen === 'register' && role ? ROLE_HINTS[role] : undefined
-  return <main className="auth-page">
-    <div className={`auth-layout ${screen === 'register' ? 'is-register' : 'is-login'} ${hint ? 'has-hint' : ''}`}>
-      {screen === 'register' && <aside className={`role-hint ${hint ? 'role-hint-visible' : ''}`} aria-hidden={!hint} aria-live="polite">
-        {hint && <div className="role-hint-content" key={role}>
-          <div className="hint-eyebrow">О выбранной роли</div>
-          <h2>{role}</h2>
-          <h3>Кому подходит</h3>
-          <p>{hint.audience}</p>
-          <h3>На какие вопросы поможет ответить приложение</h3>
-          <ul>{hint.questions.map(q => <li key={q}>{q}</li>)}</ul>
-        </div>}
-      </aside>}
-      <section className="auth" aria-label={screen === 'login' ? 'Вход' : 'Регистрация'}>
-        <div className="brand-row auth-brand"><img src="/lokatsiya-logo.png" alt="" className="brand-logo"/><div className="brand">Локация <span>Тур</span></div></div>
-        <p className="subtitle">Аналитика туристических объектов</p>
-        <h1>{screen === 'login' ? 'Вход в приложение' : 'Регистрация'}</h1>
-        <form onSubmit={submit}>
-          {screen === 'register' && <label>Роль
-            <select value={role} onChange={e => setRole(e.target.value)} required>
-              <option value="" disabled>Выберите роль</option>
-              {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
-            </select>
-          </label>}
-          <label>Электронная почта<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="name@example.com" /></label>
-          <label>Пароль<input type="password" autoComplete={screen === 'register' ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} required placeholder="Введите пароль" /></label>
-          {notice && <p className="notice success-notice" role="status"><span aria-hidden="true">✓</span>{notice}</p>}
-          {error && <p className="error" role="alert">{error}</p>}
-          <button className="primary" disabled={busy} type="submit">{busy ? 'Проверка…' : screen === 'login' ? 'Войти' : 'Зарегистрироваться'}</button>
-        </form>
-        <p className="switch">{screen === 'login' ? 'Нет аккаунта?' : 'Уже зарегистрированы?'} <button type="button" className="link" onClick={() => switchScreen(screen === 'login' ? 'register' : 'login')}>{screen === 'login' ? 'Создать аккаунт' : 'Войти'}</button></p>
-      </section>
-    </div>
+function KpiCard({label,value,icon:Icon}:{label:string,value:string,icon:typeof MapPin}){return <div className="kpi-card"><div className="kpi-symbol"><Icon size={24} strokeWidth={1.9}/></div><div><div className="kpi-label">{label}</div><div className="kpi-value">{value}</div></div></div>}
+function OverviewPage(){
+ const [filters,setFilters]=useState<FilterState>(emptyFilter),[options,setOptions]=useState<FilterChoices>({cities:[],objects:[],platforms:[]}),[data,setData]=useState<Overview|null>(null),[exporting,setExporting]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(true);
+ useEffect(()=>{api<FilterChoices>('/filters').then(setOptions).catch(e=>setError(e.message))},[]);
+ const qs=useMemo(()=>queryString(filters),[filters]);
+ useEffect(()=>{let valid=true;setBusy(true);api<Overview>('/overview'+(qs?'?'+qs:'')).then(d=>{if(valid){setData(d);setError('')}}).catch(e=>{if(valid)setError(e.message)}).finally(()=>{if(valid)setBusy(false)});return()=>{valid=false}},[qs]);
+ async function exportExcel(){setExporting(true);setError('');try{
+  const r=await fetch('/api/export/overview.xlsx'+(qs?'?'+qs:''));if(!r.ok)throw new Error('Не удалось создать файл Excel');
+  const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='lokatsiya-tour-overview.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)
+ }catch(e){setError((e as Error).message)}finally{setExporting(false)}}
+ const n=(v:number|null)=>v==null?'—':v.toLocaleString('ru-RU',{maximumFractionDigits:2});
+ return <div className="overview">
+  <FilterBar filters={filters} setFilters={setFilters} options={options} exporting={exporting} onExport={exportExcel}/>
+  {error&&<div className="error-banner" role="alert">{error}</div>}
+  <div className="kpi-row"><KpiCard label="Количество объектов" value={n(data?.kpi.objects??null)} icon={MapPin}/><KpiCard label="Количество оценок" value={n(data?.kpi.ratings??null)} icon={Star}/><KpiCard label="Количество отзывов" value={n(data?.kpi.reviews??null)} icon={MessageSquare}/><KpiCard label="Средняя оценка" value={n(data?.kpi.avg_rating??null)} icon={BarChart3}/></div>
+  <div className="content-meta">{busy?'Обновление показателей…':'Пилот: 50 туристических объектов Свердловской области'}</div>
+  <div className="primary-charts">
+   <section className="panel map-panel"><div className="panel-heading">География интереса</div><div className="map-frame"><MapPanel objects={data?.objects??[]}/></div></section>
+   <section className="panel top-panel"><div className="panel-heading">Топ объектов по количеству оценок</div>{data?.top.length?<TopChart top={data.top}/>:<div className="empty-chart">Нет данных для выбранных фильтров</div>}</section>
+  </div>
+  <div className="secondary-charts">
+   <section className="panel"><div className="panel-heading">Распределение объектов по категориям</div>{data?.categories.length?<CategoryPie categories={data.categories}/>:<div className="empty-chart">Нет данных</div>}</section>
+   <section className="panel objects-panel"><div className="panel-heading">Туристические объекты</div><div className="table-scroll"><table><thead><tr><th>Название</th><th>Населённый пункт</th><th>Категория</th><th>Средняя оценка</th><th>Количество оценок</th></tr></thead><tbody>{data?.objects.map(o=><tr key={o.object_id}><td>{o.object_name}</td><td>{o.city_name}</td><td>{o.category_name}</td><td>{n(o.rating)}</td><td>{n(o.rating_count)}</td></tr>)}</tbody></table></div></section>
+  </div>
+  <div className="data-footnote">Источник: предоставленные CSV проекта «Локация Тур». Количество оценок и средняя оценка — на основе рейтингов объектов. Период и платформа влияют только на количество отзывов.</div>
+ </div>
+}
+function App(){
+ const [user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[nav,setNav]=useState<NavItem[]>([]),[tab,setTab]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[profileOpen,setProfileOpen]=useState(false);
+ useEffect(()=>{api<User>('/auth/me').then(setUser).catch(()=>{}).finally(()=>setLoading(false))},[]);
+ useEffect(()=>{if(!user)return;api<NavItem[]>('/navigation').then(x=>{setNav(x);setTab(t=>x.some(y=>y.id===t)?t:(x[0]?.id||''))}).catch(()=>{})},[user]);
+ async function logout(){await api('/auth/logout',{method:'POST'}).catch(()=>{});setUser(null);setNav([])}
+ if(loading)return <div className="loading-screen">Загрузка «Локация Тур»…</div>;
+ if(!user)return <Auth onLogin={setUser}/>;
+ return <div className="app-shell">
+  <aside className={'sidebar '+(mobileMenu?'show':'')}>
+   <div className="brand"><img src="/logo.png" alt=""/><strong>Локация<br/>Тур</strong><button className="mobile-close" onClick={()=>setMobileMenu(false)}><X/></button></div>
+   <div className="role-area"><button className="role-button" onClick={()=>setProfileOpen(v=>!v)}><UserRound size={23}/><span>{user.role_name}</span><ChevronDown size={16}/></button>{profileOpen&&<div className="account-menu"><small>{user.email}</small><button onClick={logout}><LogOut size={16}/> Выйти</button></div>}</div>
+   <nav className="sidebar-nav">{nav.map(t=><button key={t.id} className={'nav-link '+(tab===t.id?'active':'')} onClick={()=>{setTab(t.id);setMobileMenu(false)}}><NavIcon icon={t.icon}/><span>{t.title}</span></button>)}</nav>
+   <div className="sidebar-footer"><small>Локация Тур · 2026</small><button onClick={logout}><LogOut size={16}/> Выход</button></div>
+  </aside>
+  {mobileMenu&&<button className="mobile-shade" aria-label="Закрыть меню" onClick={()=>setMobileMenu(false)}/>}
+  <main className="workspace"><div className="mobile-header"><button onClick={()=>setMobileMenu(true)} aria-label="Открыть меню"><Menu/></button><img src="/logo.png" alt=""/><strong>Локация Тур</strong></div>
+   {user.role==='tourist_analyst'&&tab==='overview'?<OverviewPage/>:<div className="empty-section"><div className="empty-icon"><LayoutGrid size={30}/></div><h2>{nav.find(x=>x.id===tab)?.title||'Раздел'}</h2><p>Раздел пока не заполнен.</p></div>}
   </main>
+ </div>;
 }
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)
+createRoot(document.getElementById('root')!).render(<App/>);
