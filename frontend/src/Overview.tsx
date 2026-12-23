@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ObjectMap, type ObjectRow, type Region } from './ObjectMap'
+import { CATEGORY_COLORS, DEFAULT_CATEGORY_COLOR } from './categoryColors'
 
 type Choice = { id: number; name: string }
 type Summary = { object_count: number; rating_count: number; review_count: number; average_rating: number | null }
@@ -36,16 +37,6 @@ function MultiFilter({ label, options, selected, onChange, disabled = false }: {
   </div>
 }
 
-const CATEGORY_COLORS: Record<string, string> = {
-  'Природные объекты': '#168A5B',
-  'Культурные объекты': '#E65345',
-  'Архитектурные объекты': '#2878D0',
-  'Развлекательные объекты': '#F3A51C',
-  'Религиозные объекты': '#8456C7',
-  'Научные объекты': '#16A6B6',
-}
-const FALLBACK_COLORS = Object.values(CATEGORY_COLORS)
-
 function CategoryChart({objects}:{objects:ObjectRow[]}) {
   const counts = useMemo(() => {
     const byCategory = new Map<string,number>()
@@ -55,11 +46,11 @@ function CategoryChart({objects}:{objects:ObjectRow[]}) {
   const total = objects.length
   const slices = useMemo(() => {
     let angle = -Math.PI / 2
-    return counts.map(([name,count],i) => {
+    return counts.map(([name,count]) => {
       const a0 = angle
       const a1 = angle + count / total * Math.PI * 2
       angle = a1
-      return {name,count,color:CATEGORY_COLORS[name] || FALLBACK_COLORS[i%FALLBACK_COLORS.length],a0,a1,mid:(a0+a1)/2,percent:count/total*100}
+      return {name,count,color:CATEGORY_COLORS[name] || DEFAULT_CATEGORY_COLOR,a0,a1,mid:(a0+a1)/2,percent:count/total*100}
     })
   },[counts,total])
   // Place percentage labels OUTSIDE the circle; distribute labels on each side to avoid overlap.
@@ -70,7 +61,7 @@ function CategoryChart({objects}:{objects:ObjectRow[]}) {
       return {i,side:dx>=0?'right' as const:'left' as const,idealY:cy+dy*112,y:cy+dy*112,
         startX:cx+dx*radius,startY:cy+dy*radius,
         bendX:cx+dx*(radius+13),bendY:cy+dy*(radius+13),
-        textX:dx>=0?270:14}
+        textX:dx>=0?242:43}
     })
     for (const side of ['left','right'] as const) {
       const group=positions.filter(p=>p.side===side).sort((a,b)=>a.idealY-b.idealY)
@@ -99,7 +90,7 @@ function CategoryChart({objects}:{objects:ObjectRow[]}) {
       <svg className="pie-graphic" viewBox="0 0 284 276" role="img" aria-label={`Круговая диаграмма: ${slices.map(s=>`${s.name} — ${s.percent.toFixed(1)}%`).join('; ')}`}>
         {slices.map(s=><path key={s.name} d={arcPath(s.a0,s.a1)} fill={s.color} stroke="#fff" strokeWidth="1.5"><title>{s.name}: {s.count} ({s.percent.toFixed(1)}%)</title></path>)}
         {labels.map(p=>{const s=slices[p.i];return <g key={s.name}>
-          <path d={`M ${p.startX} ${p.startY} L ${p.bendX} ${p.bendY} L ${p.side==='right'?p.textX-4:p.textX+4} ${p.y}`} fill="none" stroke={s.color} strokeWidth="1.5"/>
+          <path d={`M ${p.startX} ${p.startY} Q ${(p.startX + (p.side==='right'?p.textX-8:p.textX+8))/2} ${p.startY}, ${p.side==='right'?p.textX-8:p.textX+8} ${p.y}`} fill="none" stroke={s.color} strokeWidth="1.25" strokeLinecap="round"/>
           <text x={p.textX} y={p.y} textAnchor={p.side==='right'?'start':'end'} dominantBaseline="central" fill="#293649" fontWeight="600" fontSize="12">{Number(s.percent.toFixed(1)).toLocaleString('ru-RU')}%</text>
         </g>})}
       </svg>
@@ -110,7 +101,7 @@ function TopObjectsChart({objects}:{objects:ObjectRow[]}) {
   const top = useMemo(()=>[...objects].sort((a,b)=>b.rating_count-a.rating_count).slice(0,10),[objects])
   const max=top[0]?.rating_count||1
   return <section className="chart-panel"><div className="panel-heading"><h2>Топ объектов по количеству оценок</h2></div>
-    <div className="top-bars">{top.length?top.map(o=><div className="top-bar-row" key={o.id} title={`${o.name}: ${o.rating_count.toLocaleString('ru-RU')}`}>
+    <div className="top-bars" style={{['--top-count' as string]:top.length}}>{top.length?top.map(o=><div className="top-bar-row" key={o.id} title={`${o.name}: ${o.rating_count.toLocaleString('ru-RU')}`}>
       <span className="top-bar-name">{o.name}</span><div className="top-bar-track"><div style={{width:`${o.rating_count/max*100}%`}}/></div><span className="top-bar-value">{o.rating_count.toLocaleString('ru-RU')}</span>
     </div>):<p className="chart-empty">Нет объектов</p>}</div>
   </section>

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import maplibregl, { type GeoJSONSource, type Map as MapLibreMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { CATEGORY_COLORS, DEFAULT_CATEGORY_COLOR } from './categoryColors'
 
 export type ObjectRow = { id: number; name: string; city_id: number; city: string; category_id: number; category: string; rating: number; rating_count: number; latitude: number; longitude: number }
 export type Region = { name: string; rings: [number, number][][] }
@@ -19,7 +20,7 @@ function polygonData(region: Region | null): GeoJSON.FeatureCollection {
 }
 function pointData(objects: ObjectRow[]): GeoJSON.FeatureCollection {
   return {type:'FeatureCollection',features:objects.filter(o => Number.isFinite(o.latitude) && Number.isFinite(o.longitude)).map(o => ({
-    type:'Feature',geometry:{type:'Point',coordinates:[o.longitude,o.latitude]},properties:{id:o.id,name:o.name,category:o.category,rating:o.rating,rating_count:o.rating_count}
+    type:'Feature',geometry:{type:'Point',coordinates:[o.longitude,o.latitude]},properties:{id:o.id,name:o.name,category:o.category,categoryColor:CATEGORY_COLORS[o.category] ?? DEFAULT_CATEGORY_COLOR,rating:o.rating,rating_count:o.rating_count}
   }))}
 }
 function fitRegion(map: MapLibreMap, region: Region | null) {
@@ -52,7 +53,7 @@ export function ObjectMap({region,objects}:{region:Region|null;objects:ObjectRow
       map.addLayer({id:'region-border',type:'line',source:'region',paint:{'line-color':'#BE3205','line-width':2}})
       map.addSource('objects',{type:'geojson',data:pointData(dataRef.current.objects)})
       map.addLayer({id:'object-circles',type:'circle',source:'objects',paint:{
-        'circle-color':'#BE3205','circle-opacity':0.77,'circle-stroke-color':'#fff','circle-stroke-width':1,
+        'circle-color':['coalesce',['get','categoryColor'],DEFAULT_CATEGORY_COLOR],'circle-opacity':0.85,'circle-stroke-color':'#fff','circle-stroke-width':1,
         'circle-radius':['min',24,['max',4,['+',3,['/',['sqrt',['max',0,['get','rating_count']]],9]]]]
       }})
       fitRegion(map,dataRef.current.region)
@@ -82,8 +83,6 @@ export function ObjectMap({region,objects}:{region:Region|null;objects:ObjectRow
   },[objects,region])
   return <section className="map-panel" aria-label="Карта туристических объектов">
     <div className="panel-heading"><h2>География интереса</h2><span>Точек: {objects.length}</span></div>
-    <div className="map-canvas"><div ref={containerRef} className="maplibre-map" />
-      <div className="map-legend"><strong>Количество оценок</strong>{[3000,1000,300,100,25].map((n,i)=><div key={n}><i style={{width:`${19-i*3}px`,height:`${19-i*3}px`,background:'#BE3205',opacity:.9-i*.12}} />{i===0?'≥ 3 000':i===1?'1 000–2 999':i===2?'300–999':i===3?'100–299':'< 100'}</div>)}</div>
-    </div>
+    <div className="map-canvas"><div ref={containerRef} className="maplibre-map" /></div>
   </section>
 }
