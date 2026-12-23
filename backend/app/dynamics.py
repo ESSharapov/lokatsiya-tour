@@ -130,9 +130,6 @@ def make_dynamics_workbook(data):
     for part in data['series']:
         summary.append([part['name']+' — отзывов',part['total_reviews']])
     for warning in data['warnings']:summary.append(['Примечание',warning])
-    sheet=wb.create_sheet('Динамика');sheet.append(['Территория','Месяц','Количество отзывов','Дней наблюдения'])
-    for part in data['series']:
-        for x in part['monthly']:sheet.append([part['name'],x['month'],x['count'],x['observed_days']])
     sheet=wb.create_sheet('Сезонность');sheet.append(['Территория','Календарный месяц','Количество отзывов','Дней наблюдения','Индекс, %'])
     for part in data['series']:
         for x in part['seasonality']:sheet.append([part['name'],x['month'],x['count'],x['observed_days'],x['index']])

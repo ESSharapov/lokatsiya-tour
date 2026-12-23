@@ -88,7 +88,7 @@ function App(){
  const [user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[nav,setNav]=useState<NavItem[]>([]),[tab,setTab]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[profileOpen,setProfileOpen]=useState(false);
  useEffect(()=>{api<User>('/auth/me').then(setUser).catch(()=>{}).finally(()=>setLoading(false))},[]);
  useEffect(()=>{if(!user)return;api<NavItem[]>('/navigation').then(x=>{setNav(x);setTab(t=>x.some(y=>y.id===t)?t:(x[0]?.id||''))}).catch(()=>{})},[user]);
- async function logout(){await api('/auth/logout',{method:'POST'}).catch(()=>{});setUser(null);setNav([])}
+ async function logout(){await api('/auth/logout',{method:'POST'}).catch(()=>{});setUser(null);setNav([]);setTab('')}
  if(loading)return <div className="loading-screen">Загрузка «Локация Тур»…</div>;
  if(!user)return <Auth onLogin={setUser}/>;
  return <div className="app-shell">

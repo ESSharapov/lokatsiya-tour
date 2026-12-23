@@ -25,7 +25,7 @@ from .db import SessionLocal, Base, engine
 from .models import User, Session as AuthSession, City, Category, TouristObject, ObjectDetail, Platform, Review, ReviewDetail
 
 ROLE_TABS = {
-    'tourist_analyst': [('territory_dynamics', 'Динамика и сравнение территорий', 'chart-no-axes-combined'), ('objects_topics', 'Объекты и темы интереса', 'map-pinned'), ('problems_perception', 'Проблемы и восприятие', 'message-circle')],
+    'tourist_analyst': [('objects_topics', 'Объекты и темы интереса', 'map-pinned'), ('territory_dynamics', 'Динамика и сравнение территорий', 'chart-no-axes-combined'), ('problems_perception', 'Проблемы и восприятие', 'message-circle')],
     'government': [('interest_geography', 'Динамика и география интереса', 'map'), ('priorities', 'Проблемы и приоритеты развития', 'construction'), ('sentiment_seasons', 'Сезонность и динамика восприятия', 'calendar-days')],
     'investor': [('location_trends', 'Сравнение локаций: интерес и тренды', 'chart-no-axes-combined'), ('object_seasons', 'Объекты и сезонность', 'trending-up'), ('potential', 'Сильные стороны и потенциал развития', 'building-2')],
     'researcher': [('interest_structure', 'Динамика и структура интереса', 'chart-no-axes-combined'), ('territory_compare', 'Сравнение территорий', 'layers'), ('perception_change', 'Динамика восприятия', 'message-circle')],
@@ -36,7 +36,7 @@ ROLE_NAMES = {
     'investor': 'Инвестор/девелопер',
     'researcher': 'Аналитик предметной области',
 }
-app = FastAPI(title='Локация Тур API', version='16.0')
+app = FastAPI(title='Локация Тур API', version='20.0')
 PH = PasswordHasher()
 COOKIE = 'tour_session'
 GEOFILE = Path(__file__).resolve().parent.parent/'data'/'sverdlovskaya_oblast.csv'

@@ -29,7 +29,7 @@ def test_auth_roles_and_excel():
     assert client.post('/api/auth/login',json={'email':'test@example.com','password':'bad'}).status_code==401
     assert client.post('/api/auth/login',json={'email':'test@example.com','password':'x'}).status_code==200
     nav=client.get('/api/navigation').json()
-    assert len(nav)==3 and nav[0]['title']=='Динамика и сравнение территорий'
+    assert len(nav)==3 and [x['title'] for x in nav]==['Объекты и темы интереса','Динамика и сравнение территорий','Проблемы и восприятие']
     data=client.get('/api/overview').json()
     assert data['kpi']['objects']==50
     assert data['kpi']['ratings']==223073
@@ -82,7 +82,7 @@ def test_territory_dynamics_and_index_and_export():
     r=client.get('/api/export/territory-dynamics.xlsx?city_a=1&city_b=2')
     assert r.status_code==200,r.text
     wb=load_workbook(io.BytesIO(r.content),read_only=True)
-    assert wb.sheetnames==['Параметры','Динамика','Сезонность','Тематики']
+    assert wb.sheetnames==['Параметры','Сезонность','Тематики']
     assert wb['Сезонность'].max_row==25
     assert client.post('/api/auth/logout').status_code==200
 

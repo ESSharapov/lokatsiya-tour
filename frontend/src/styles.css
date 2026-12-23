@@ -18,3 +18,6 @@
 @media (max-width:1500px){.analyst-toolbar{grid-template-columns:repeat(3,minmax(145px,1fr))}.perception-toolbar{grid-template-columns:repeat(4,minmax(130px,1fr))}.perception-toolbar>.analyst-export{grid-column:auto;grid-row:auto}}
 @media (max-width:1000px){.analyst-toolbar,.perception-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){.analyst-toolbar,.perception-toolbar{grid-template-columns:1fr}.analyst-card{overflow:auto}}
+
+/* Iteration 20: compact period comparison */
+.sentiment-bar{height:30px}.sentiment-bar>div{display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;color:white;font-size:10px;font-weight:600}.sentiment-values{display:flex;flex-wrap:wrap;gap:6px 12px;margin:6px 0;font-size:11px;color:#475569}.sentiment-values span{display:inline-flex;align-items:center;gap:4px}.sentiment-values i{width:8px;height:8px;border-radius:2px}.sentiment-deltas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 0;border-top:1px solid #e3e7ed;border-bottom:1px solid #e3e7ed}.sentiment-deltas span{display:block;color:#64748b;font-size:11px}.sentiment-deltas b{display:block;font-size:20px;margin-top:5px}.comparison-subheading{font-size:13px;margin:16px 0 0;color:#253242}
