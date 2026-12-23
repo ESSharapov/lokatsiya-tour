@@ -225,3 +225,30 @@
   .overview-filters .field-filter .multi-menu { left: 12px; right: 12px; }
   .kpi-label { font-size: 16px; }
 }
+
+/* Iteration 11: three equal chart columns, consistent 14 pt labels */
+.overview-middle { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; align-items: stretch; }
+.overview-middle .map-panel, .overview-middle .chart-panel { min-width: 0; width:100%; margin-bottom:0; }
+.chart-panel { background:#fff; border-radius:12px; padding:12px; min-width:0; }
+.overview-filters .field-filter > label, .kpi-label, .panel-heading h2, .table-heading h2 { font-size:14pt; font-weight:600; }
+.map-canvas { height:clamp(344px,44vh,544px); }
+.maplibre-map { position:absolute; inset:0; height:100%;width:100%; }
+.map-tooltip-content { font-size:13px; line-height:1.55; }
+.map-tooltip-content div { margin:2px 0; }
+.pie-chart-layout { display:flex; flex-direction:column; gap:20px; align-items:center; justify-content:center; min-height:300px; }
+.pie-disc { width: min(230px,75%); aspect-ratio:1; border-radius:50%; display:grid;place-items:center; }
+.pie-disc span { display:grid;place-items:center;background:white;border-radius:50%;width:51%;height:51%;font-size:23px;font-weight:700; }
+.pie-legend { width:100%;display:grid;gap:7px; }
+.pie-legend>div { display:flex;gap:7px;align-items:center;font-size:12px; }
+.pie-legend i { width:10px;height:10px;flex-shrink:0;border-radius:3px; }
+.pie-legend span { flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.pie-legend strong { font-variant-numeric:tabular-nums; }
+.top-bars { display:grid;gap:15px; padding-top:14px; }
+.top-bar-row { display:grid;grid-template-columns:minmax(0,110px) minmax(0,1fr) 58px;gap:8px;align-items:center;font-size:12px; }
+.top-bar-name {overflow:hidden;white-space:nowrap;text-overflow:ellipsis; }
+.top-bar-track {height:17px;border-radius:4px;background:#f6eeeb;overflow:hidden; }
+.top-bar-track>div {height:100%;background:#BE3205;border-radius:4px; }
+.top-bar-value {text-align:right;font-variant-numeric:tabular-nums; }
+.chart-empty {color:#657389;padding:30px;text-align:center; }
+@media (max-width:1100px) { .overview-middle {grid-template-columns:repeat(2,minmax(0,1fr));} .overview-middle .map-panel {grid-column:span 2;} }
+@media (max-width:760px) { .overview-middle {grid-template-columns:minmax(0,1fr);} .overview-middle .map-panel {grid-column:auto;} }

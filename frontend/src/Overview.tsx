@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MapContainer, TileLayer, Polygon, CircleMarker, Tooltip, ZoomControl, useMap } from 'react-leaflet'
-import 'leaflet/dist/leaflet.css'
+import { ObjectMap, type ObjectRow, type Region } from './ObjectMap'
 
 type Choice = { id: number; name: string }
-type ObjectRow = { id: number; name: string; city_id: number; city: string; category_id: number; category: string; rating: number; rating_count: number; latitude: number; longitude: number }
 type Summary = { object_count: number; rating_count: number; review_count: number; average_rating: number | null }
-type Region = { name: string; rings: [number, number][][] }
 type SortKey = 'name' | 'city' | 'category' | 'rating' | 'rating_count'
 
 async function getData<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -39,48 +36,29 @@ function MultiFilter({ label, options, selected, onChange, disabled = false }: {
   </div>
 }
 
-function FitRegion({ rings }: { rings: [number, number][][] }) {
-  const map = useMap()
-  useEffect(() => {
-    if (!rings.length) return
-    const bounds = rings.flat().filter(p => p.length === 2)
-    if (bounds.length) map.fitBounds(bounds, { padding: [20, 20], maxZoom: 8 })
-  }, [map, rings])
-  return null
+function CategoryChart({objects}:{objects:ObjectRow[]}) {
+  const counts = useMemo(() => {
+    const byCategory = new Map<string,number>()
+    objects.forEach(o => byCategory.set(o.category,(byCategory.get(o.category)||0)+1))
+    return [...byCategory].sort((a,b)=>b[1]-a[1])
+  },[objects])
+  const colors=['#BE3205','#e58b60','#eab5a3','#7c8798','#c7aa8d','#787665']
+  let angle=0
+  const total=objects.length
+  const slices=counts.map(([name,count],i)=>{const a=angle;angle+=count/total*100;return {name,count,color:colors[i%colors.length],start:a,end:angle}})
+  const gradient = total ? `conic-gradient(${slices.map(s=>`${s.color} ${s.start}% ${s.end}%`).join(',')})` : '#e5e7eb'
+  return <section className="chart-panel"><div className="panel-heading"><h2>Распределение объектов по категориям</h2></div>
+    {total ? <div className="pie-chart-layout"><div role="img" aria-label="Круговая диаграмма категорий объектов" className="pie-disc" style={{background:gradient}}><span>{total}</span></div>
+      <div className="pie-legend">{slices.map(s=><div key={s.name} title={`${s.name}: ${s.count}`}><i style={{background:s.color}}/><span>{s.name}</span><strong>{s.count}</strong></div>)}</div></div> : <p className="chart-empty">Нет объектов</p>}
+  </section>
 }
-
-function MapResize() {
-  const map = useMap()
-  useEffect(() => {
-    const host = map.getContainer()
-    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }))
-    observer.observe(host)
-    map.invalidateSize({ pan: false })
-    return () => observer.disconnect()
-  }, [map])
-  return null
-}
-
-function markerRadius(count: number) {
-  // Square root scale ensures high-volume objects remain visually distinguishable.
-  return Math.min(24, Math.max(4, 3 + Math.sqrt(Math.max(0, count)) / 9))
-}
-
-function ObjectMap({ region, objects }: { region: Region | null; objects: ObjectRow[] }) {
-  return <section className="map-panel" aria-label="Карта туристических объектов">
-    <div className="panel-heading"><h2>География интереса</h2><span>Точек: {objects.length}</span></div>
-    <div className="map-canvas">
-      <MapContainer center={[57.0, 60.5]} zoom={7} minZoom={5} zoomControl={false} scrollWheelZoom={true} className="leaflet-map">
-        <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-        <ZoomControl position="topright" />
-        <MapResize />
-        {region && <><Polygon positions={region.rings} pathOptions={{ color: '#BE3205', weight: 2, opacity: .9, fillColor: '#BE3205', fillOpacity: .035 }} /><FitRegion rings={region.rings} /></>}
-        {objects.map(o => <CircleMarker key={o.id} center={[o.latitude, o.longitude]} radius={markerRadius(o.rating_count)} pathOptions={{ color: '#fff', weight: 1, opacity: .85, fillColor: '#BE3205', fillOpacity: .75 }}>
-          <Tooltip sticky direction="top" opacity={1} className="tour-tooltip"><div><strong>Название:</strong> {o.name}</div><div><strong>Категория:</strong> {o.category}</div><div><strong>Оценка:</strong> {o.rating.toLocaleString('ru-RU', { maximumFractionDigits: 2 })}</div><div><strong>Количество оценок:</strong> {o.rating_count.toLocaleString('ru-RU')}</div></Tooltip>
-        </CircleMarker>)}
-      </MapContainer>
-      <div className="map-legend"><strong>Количество оценок</strong>{[3000, 1000, 300, 100, 25].map((n, i) => <div key={n}><i style={{ width: `${19 - i * 3}px`, height: `${19 - i * 3}px`, background: '#BE3205', opacity: .9 - i * .12 }} />{i === 0 ? '≥ 3 000' : i === 1 ? '1 000–2 999' : i === 2 ? '300–999' : i === 3 ? '100–299' : '< 100'}</div>)}</div>
-    </div>
+function TopObjectsChart({objects}:{objects:ObjectRow[]}) {
+  const top = useMemo(()=>[...objects].sort((a,b)=>b.rating_count-a.rating_count).slice(0,7),[objects])
+  const max=top[0]?.rating_count||1
+  return <section className="chart-panel"><div className="panel-heading"><h2>Топ объектов по количеству оценок</h2></div>
+    <div className="top-bars">{top.length?top.map(o=><div className="top-bar-row" key={o.id} title={`${o.name}: ${o.rating_count.toLocaleString('ru-RU')}`}>
+      <span className="top-bar-name">{o.name}</span><div className="top-bar-track"><div style={{width:`${o.rating_count/max*100}%`}}/></div><span className="top-bar-value">{o.rating_count.toLocaleString('ru-RU')}</span>
+    </div>):<p className="chart-empty">Нет объектов</p>}</div>
   </section>
 }
 
@@ -150,7 +128,7 @@ export function Overview() {
     </div>
     {error && <p role="alert" className="error">{error}</p>}
     <div className="kpi-grid">{cards.map(c => <div key={c.label} className="kpi-card"><div><div className="kpi-label">{c.label}</div><div className="kpi-value">{c.value}</div></div></div>)}</div>
-    <div className="overview-middle"><div className="overview-middle-spacer" aria-hidden="true" />{loading ? <div className="placeholder">Загрузка карты…</div> : <ObjectMap region={region} objects={filteredObjects} />}</div>
+    <div className="overview-middle"><CategoryChart objects={filteredObjects}/><TopObjectsChart objects={filteredObjects}/>{loading ? <div className="placeholder">Загрузка карты…</div> : <ObjectMap region={region} objects={filteredObjects} />}</div>
     <section className="table-panel"><div className="table-heading"><h2>Туристические объекты</h2><span>В таблице: {filteredObjects.length}</span></div>
       <div className="table-scroll"><table className="objects-table"><thead><tr>{columns.map(c => <th key={c.key} className={c.numeric ? 'number' : ''}><button onClick={()=>sort(c.key)} type="button">{c.label} {sortKey===c.key ? sortDir==='asc'?'↑':'↓':'↕'}</button></th>)}</tr></thead><tbody>{sorted.map(o=><tr key={o.id}><td>{o.name}</td><td>{o.city}</td><td>{o.category}</td><td className="number">{o.rating.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:2})}</td><td className="number">{fmt(o.rating_count)}</td></tr>)}</tbody></table>{!sorted.length && <div className="table-status">Нет объектов по выбранным фильтрам</div>}</div>
     </section>

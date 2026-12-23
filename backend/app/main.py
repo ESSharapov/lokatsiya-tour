@@ -180,7 +180,7 @@ def overview_summary(
     ratings = 0
     if selected_ids:
         ratings = db.scalar(select(func.sum(ObjectDetail.rating_count)).where(ObjectDetail.object_id.in_(selected_ids))) or 0
-    query = select(func.count(Review.review_id), func.avg(Review.rating))
+    query = select(func.count(Review.review_id))
     if selected_ids:
         query = query.where(Review.object_id.in_(selected_ids))
     else:
@@ -191,6 +191,10 @@ def overview_summary(
         query = query.where(Review.published_at >= start)
     if end:
         query = query.where(Review.published_at <= end)
-    review_count, average = db.execute(query).one()
+    review_count = db.scalar(query) or 0
+    # Object ratings come from Yandex Maps snapshots; review period and platform do not affect them.
+    # Simple arithmetic mean across selected objects; no weighting by review volume.
+    average = (db.scalar(select(func.avg(ObjectDetail.rating)).where(ObjectDetail.object_id.in_(selected_ids)))
+               if selected_ids else None)
     return {'object_count': count_objects, 'rating_count': int(ratings),
             'review_count': int(review_count), 'average_rating': round(float(average), 2) if average is not None else None}
