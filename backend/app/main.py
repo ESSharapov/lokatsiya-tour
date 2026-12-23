@@ -4,7 +4,7 @@ import secrets
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
@@ -101,12 +101,14 @@ def categories(db: DBSession = Depends(get_db), user: User = Depends(get_current
     return [{'id': c.id, 'name': c.name} for c in db.scalars(select(Category).order_by(Category.id)).all()]
 
 @app.get('/api/objects')
-def tourist_objects(db: DBSession = Depends(get_db), user: User = Depends(get_current_user)):
-    rows = db.execute(select(TouristObject, City, Category, ObjectDetail)
+def tourist_objects(category_id: list[int] | None = Query(default=None), db: DBSession = Depends(get_db), user: User = Depends(get_current_user)):
+    query = (select(TouristObject, City, Category, ObjectDetail)
         .join(City, TouristObject.city_id == City.id)
         .join(Category, TouristObject.category_id == Category.id)
-        .join(ObjectDetail, ObjectDetail.object_id == TouristObject.id)
-        .order_by(TouristObject.id)).all()
+        .join(ObjectDetail, ObjectDetail.object_id == TouristObject.id))
+    if category_id:
+        query = query.where(TouristObject.category_id.in_(category_id))
+    rows = db.execute(query.order_by(TouristObject.id)).all()
     return [{'id': obj.id, 'name': obj.name, 'city_id': city.id,
              'city': city.name, 'category_id': category.id, 'category': category.name,
              'rating': detail.rating, 'rating_count': detail.rating_count,

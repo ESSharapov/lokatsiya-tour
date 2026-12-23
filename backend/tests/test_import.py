@@ -42,3 +42,25 @@ def test_api_authorization_and_output():
         assert first['name'] == 'Природный парк «Оленьи ручьи»'
         assert first['city'] == 'Бажуково' and first['rating'] == 4.7 and first['rating_count'] == 149
         assert len(client.get('/api/categories').json()) == 6
+
+
+def test_api_category_multiselect_and_reset():
+    import_all()
+    with TestClient(app) as client:
+        assert client.post('/api/auth/register', json={
+            'role': 'Аналитик туристической организации', 'email': 'filter@example.com', 'password': 'p'}).status_code == 201
+        assert client.post('/api/auth/login', json={'email': 'filter@example.com', 'password': 'p'}).status_code == 200
+        all_objects = client.get('/api/objects').json()
+        categories = client.get('/api/categories').json()
+        assert len(categories) == 6 and len(all_objects) == 50
+        one_id = categories[0]['id']
+        another_id = categories[1]['id']
+        single = client.get('/api/objects', params=[('category_id', one_id)]).json()
+        expected_single = [o for o in all_objects if o['category_id'] == one_id]
+        assert single == expected_single
+        multi = client.get('/api/objects', params=[('category_id', one_id), ('category_id', another_id)]).json()
+        assert multi == [o for o in all_objects if o['category_id'] in (one_id, another_id)]
+        assert len(multi) >= len(single)
+        assert client.get('/api/objects', params={'category_id': 999999}).json() == []
+        assert client.get('/api/objects', params={'category_id': 'invalid'}).status_code == 422
+        assert client.get('/api/objects').json() == all_objects
