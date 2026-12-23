@@ -1,6 +1,6 @@
 export type User={id:number,email:string,role:string,role_name:string};
 export type NavItem={id:string,title:string,icon:string};
-export type Choice={id:number,name:string,city_id?:number};
+export type Choice={id:number,name:string,city_id?:number,category_id?:number};
 export type FilterChoices={cities:Choice[],objects:Choice[],platforms:Choice[]};
 export type TouristObject={object_id:number,object_name:string,city_id:number,city_name:string,category_id:number,category_name:string,latitude:number,longitude:number,rating:number,rating_count:number};
 export type Overview={kpi:{objects:number,ratings:number,reviews:number,avg_rating:number|null},objects:TouristObject[],categories:{name:string,count:number,share:number}[],top:TouristObject[],applied_filters:Record<string,string|number|null>};

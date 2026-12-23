@@ -23,11 +23,11 @@ type MonthSentiment={month:string,observed_days:number,reviews:number,positive_p
 type Aggregate={kpi:ReviewKPI,cities:CityRow[],aspects:AspectRow[],problems:Problem[],priority_rows:Priority[],problem_heatmap:HeatRow[],seasonal_problems:HeatRow[],seasonality:{month:string,count:number|null,observed_days:number,index:number|null}[],month_sentiment:MonthSentiment[],coverage_from:string|null,coverage_to:string|null};
 type GovernmentData={a:Aggregate,b:Aggregate|null,comparison:ComparisonRow[],matrix:MatrixRow[],notes:string[]};
 
-function MultiField({label,allLabel,options,selected,onChange}:{label:string,allLabel:string,options:Choice[],selected:number[],onChange:(ids:number[])=>void}){
+export function MultiField({label,allLabel,options,selected,onChange}:{label:string,allLabel:string,options:Choice[],selected:number[],onChange:(ids:number[])=>void}){
  return <div className="dynamics-field"><span>{label}</span><select aria-label={label} value="" onChange={e=>{const id=Number(e.target.value);if(id&&!selected.includes(id))onChange([...selected,id])}}><option value="">{selected.length?`Выбрано: ${selected.length}`:allLabel}</option>{options.filter(o=>!selected.includes(o.id)).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>{selected.length>0&&<div className="selected-categories">{selected.map(id=><button type="button" key={id} onClick={()=>onChange(selected.filter(i=>i!==id))} title="Убрать">{options.find(x=>x.id===id)?.name||id} ×</button>)}<button type="button" onClick={()=>onChange([])}>Очистить</button></div>}</div>;
 }
-function Table({head,children,large=false}:{head:string[],children:ReactNode,large?:boolean}){return <div className={'table-scroll government-table '+(large?'government-table-large':'')}><table><thead><tr>{head.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>}
-function HorizontalBars({rows,unit,labelWidth=185,onSelect,selectedId,limitHeight=false}:{rows:{name:string,value:number|null,id?:number}[],unit:string,labelWidth?:number,onSelect?:(id:number)=>void,selectedId?:number|null,limitHeight?:boolean}){
+export function Table({head,children,large=false}:{head:string[],children:ReactNode,large?:boolean}){return <div className={'table-scroll government-table '+(large?'government-table-large':'')}><table><thead><tr>{head.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>}
+export function HorizontalBars({rows,unit,labelWidth=185,onSelect,selectedId,limitHeight=false}:{rows:{name:string,value:number|null,id?:number}[],unit:string,labelWidth?:number,onSelect?:(id:number)=>void,selectedId?:number|null,limitHeight?:boolean}){
  if(!rows.length)return <Blank/>;
  const isPercent=unit.includes('%');const max=Math.max(1,...rows.map(r=>r.value??0));
  const f=(v:number|null|undefined)=>v==null?'—':isPercent?pct(v):fmt(v);
@@ -36,7 +36,7 @@ function HorizontalBars({rows,unit,labelWidth=185,onSelect,selectedId,limitHeigh
  const option={...base,tooltip:{trigger:'axis',confine:true,valueFormatter:(v:number|null)=>f(v)},grid:{left:labelWidth+12,right:80,top:12,bottom:35},xAxis:{type:'value',min:0,max:isPercent?Math.max(1,max*1.12):Math.ceil(max*1.12),axisLabel:{formatter:(v:number)=>isPercent?fmt(v,1)+'%':fmt(v)}},yAxis:{type:'category',inverse:true,data:rows.map(r=>r.name),axisLabel:{width:labelWidth,overflow:'break',interval:0,fontSize:11,lineHeight:14,formatter:(v:string)=>wrapLabel(v,widthChars)},axisTick:{show:false},axisLine:{show:false}},series:[{type:'bar',name:unit,barMaxWidth:23,data:rows.map(r=>({value:r.value,itemStyle:{color:selectedId!=null&&r.id===selectedId?'#BE3205':blue}})),label:{show:true,position:'right',fontSize:11,formatter:(p:{value:number|null})=>p.value==null?'':f(p.value)}}]};
  return <div className={'wide-chart-scroll '+(limitHeight?'government-chart-limit':'')}><ReactECharts option={option} style={{height:Math.max(220,rows.length*rowHeight+55),minWidth:Math.max(410,labelWidth+260)}} notMerge onEvents={onSelect?{click:(p:{dataIndex:number})=>{const id=rows[p.dataIndex]?.id;if(id!=null)onSelect(id)}}:undefined}/></div>;
 }
-function HeatTable({columns,rows,isPercent=false,unit='Количество отзывов'}:{columns:string[],rows:HeatRow[],isPercent?:boolean,unit?:string}){
+export function HeatTable({columns,rows,isPercent=false,unit='Количество отзывов'}:{columns:string[],rows:HeatRow[],isPercent?:boolean,unit?:string}){
  if(!rows.length||!columns.length)return <Blank/>;
  const maximum=isPercent?100:Math.max(1,...rows.flatMap(r=>r.values.map(v=>v??0)));
  const show=(v:number|null)=>v==null?'—':isPercent?pct(v):fmt(v);
@@ -50,7 +50,7 @@ function MonthlyInterest({cities}:{cities:CityRow[]}){
  const option={...base,legend:{type:'scroll',top:3,selected:Object.fromEntries(order.map((c,i)=>[c.name,i<5]))},grid:{left:55,right:25,top:48,bottom:months.length>24?75:50},xAxis:{type:'category',data:months,axisLabel:{rotate:months.length>16?35:0,fontSize:10}},yAxis:{type:'value',min:0,name:'Отзывы',axisLabel:{formatter:(v:number)=>fmt(v)}},dataZoom:months.length>24?[{type:'slider',start:0,end:100,bottom:3,height:18}]:[],series:order.map((c,i)=>({name:c.name,type:'line',connectNulls:false,symbol:'circle',symbolSize:5,itemStyle:{color:colors[i%colors.length]},lineStyle:{type:i%2?'dashed':'solid'},label:{show:months.length<=12,position:'top',fontSize:10,formatter:(p:{value:number|null})=>p.value==null?'':fmt(p.value)},data:c.monthly.map(r=>r.count)}))};
  return <><p className="chart-caption">По умолчанию показаны до пяти территорий с наибольшим количеством отзывов; остальные доступны в легенде.</p><ReactECharts option={option} style={{height:400}} notMerge/></>;
 }
-function TerritoryMatrix({rows}:{rows:MatrixRow[]}){
+export function TerritoryMatrix({rows}:{rows:MatrixRow[]}){
  const points=rows.filter(r=>r.positive_percent!=null&&r.rating_count>0);
  if(!points.length)return <Blank/>;
  const median=(values:number[])=>{const a=[...values].sort((a,b)=>a-b),mid=Math.floor(a.length/2);return a.length%2?a[mid]:(a[mid-1]+a[mid])/2};

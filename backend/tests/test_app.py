@@ -262,3 +262,56 @@ def test_government_seasonality_and_comparison():
     assert w['Сравнение восприятия'].max_row==9
     assert w['Изменение проблем'].max_row==len(d['comparison'])+1
     client.post('/api/auth/logout')
+
+
+def test_investor_trends_and_permissions():
+    assert client.post('/api/auth/login',json={'email':'government@example.com','password':'x'}).status_code==200
+    assert client.get('/api/investor/location-trends').status_code==403
+    assert 'Нижняя Синячиха' not in ' '.join(client.get('/api/government/interest-geography').json()['notes'])
+    client.post('/api/auth/logout')
+    assert client.post('/api/auth/register',json={'email':'investor@example.com','password':'x','role':'investor'}).status_code==201
+    assert client.post('/api/auth/login',json={'email':'investor@example.com','password':'x'}).status_code==200
+    assert [r['id'] for r in client.get('/api/navigation').json()]==['location_trends','object_seasons','potential']
+    r=client.get('/api/investor/location-trends?city_b=1');assert r.status_code==200,r.text
+    d=r.json();a,b=d['series'];assert len(a['objects'])==50 and a['ratings']==223073 and a['reviews']==1692
+    assert sum(m['count'] or 0 for m in a['monthly'])==a['reviews'];assert all(o['city_id']==1 for o in b['objects'])
+    assert all(t['count']<=a['reviews'] for t in a['themes'])
+    assert client.get('/api/investor/location-trends?city_a=1&city_b=1').status_code==422
+    assert client.get('/api/investor/location-trends?category_ids=9999').status_code==422
+    r=client.get('/api/export/investor/location-trends.xlsx?city_b=1');assert r.status_code==200,r.text
+    assert load_workbook(io.BytesIO(r.content),read_only=True).sheetnames==['Параметры','Сравнение территорий','Динамика','География','Тематики']
+    client.post('/api/auth/logout')
+
+
+def test_investor_seasonality_and_matrix():
+    assert client.post('/api/auth/login',json={'email':'investor@example.com','password':'x'}).status_code==200
+    r=client.get('/api/investor/object-seasons');assert r.status_code==200,r.text
+    d=r.json();assert d['full_year'] and len(d['objects'])==50 and d['matrix']
+    assert sum(r['reviews'] for r in d['objects'])==1692
+    assert sum(r['ratings'] for r in d['categories'])==223073
+    assert all(r['cv']>=0 and r['sector'] in ('Устойчивые','Сезонные лидеры','Нишевые','Нестабильные') for r in d['matrix'])
+    assert all(sum(s['count'] or 0 for s in r['seasons'])==r['all_reviews'] for r in d['objects'])
+    winter=client.get('/api/investor/object-seasons?season=Зима').json();assert winter['matrix']==d['matrix'] and winter['seasonality']==d['seasonality']
+    assert sum(r['reviews'] for r in winter['objects'])<1692
+    short=client.get('/api/investor/object-seasons?date_from=2025-07-01&date_to=2025-07-31').json();assert not short['full_year'] and not short['matrix']
+    assert short['seasonality'][6]['index']==100
+    r=client.get('/api/export/investor/object-seasons.xlsx');assert r.status_code==200,r.text
+    w=load_workbook(io.BytesIO(r.content),read_only=True);assert w['Матрица сезонности'].max_row==len(d['matrix'])+1
+    assert w['Объекты и сезоны'].max_row==201
+    client.post('/api/auth/logout')
+
+
+def test_investor_potential_and_export():
+    assert client.post('/api/auth/login',json={'email':'investor@example.com','password':'x'}).status_code==200
+    r=client.get('/api/investor/potential');assert r.status_code==200,r.text
+    d=r.json();assert len(d['matrix'])==50 and d['aspects'] and d['heatmap']
+    assert sum(r['rating_count'] for r in d['matrix'])==223073
+    for a in d['aspects']:
+        assert a['frequency']<=a['total'] and a['negative_percent']==round(100*a['negative']/a['total'],2)
+        if a['negative']:
+            i=d['heat_columns'].index(a['name']);assert sum(r['values'][i] for r in d['heatmap'])==a['negative']
+    r=client.get('/api/investor/potential?object_ids=1&topic=Транспортная доступность');assert r.status_code==200,r.text
+    f=r.json();assert len(f['objects'])==1 and f['matrix']==d['matrix']
+    r=client.get('/api/export/investor/potential.xlsx');assert r.status_code==200,r.text
+    w=load_workbook(io.BytesIO(r.content),read_only=True);assert w['Матрица интереса'].max_row==51 and w['Характеристики'].max_row==len(d['aspects'])+1
+    client.post('/api/auth/logout')

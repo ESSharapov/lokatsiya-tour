@@ -36,7 +36,7 @@ ROLE_NAMES = {
     'investor': 'Инвестор/девелопер',
     'researcher': 'Аналитик предметной области',
 }
-app = FastAPI(title='Локация Тур API', version='21.0')
+app = FastAPI(title='Локация Тур API', version='22.0')
 PH = PasswordHasher()
 COOKIE = 'tour_session'
 GEOFILE = Path(__file__).resolve().parent.parent/'data'/'sverdlovskaya_oblast.csv'
@@ -134,7 +134,7 @@ def navigation(u: User=Depends(current_user)):
 def filters(db:DBSession=Depends(get_db), _u: User=Depends(current_user)):
     return {
         'cities':[{'id':i,'name':n} for i,n in db.execute(select(City.city_id,City.city_name).order_by(City.city_name))],
-        'objects':[{'id':i,'name':n,'city_id':c} for i,n,c in db.execute(select(TouristObject.object_id,TouristObject.object_name,TouristObject.city_id).order_by(TouristObject.object_name))],
+        'objects':[{'id':i,'name':n,'city_id':c,'category_id':cat} for i,n,c,cat in db.execute(select(TouristObject.object_id,TouristObject.object_name,TouristObject.city_id,TouristObject.category_id).order_by(TouristObject.object_name))],
         'platforms':[{'id':i,'name':n} for i,n in db.execute(select(Platform.platform_id,Platform.platform_name).order_by(Platform.platform_id))],
     }
 
@@ -311,3 +311,19 @@ def government_view(data=Depends(government_query)):
 @app.get('/api/export/government/{page}.xlsx')
 def government_export(data=Depends(government_query)):
     return StreamingResponse(government_workbook(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="lokatsiya-tour-government-{data["page"]}.xlsx"','Cache-Control':'no-store'})
+
+from .investor import investor_data, investor_workbook
+
+def investor_query(page:str,city_a:int|None=None,city_b:int|None=None,category_ids:str='',object_ids:str='',season:str='Все',date_from:date=date(2025,1,1),date_to:date=date(2025,12,31),topic:str|None=None,characteristic:str|None=None,db:DBSession=Depends(get_db),u:User=Depends(current_user)):
+    if u.role!='investor':raise HTTPException(403,'Недоступно для роли')
+    try:cats=[int(x) for x in category_ids.split(',') if x];objects=[int(x) for x in object_ids.split(',') if x]
+    except ValueError:raise HTTPException(422,'Неверный фильтр')
+    return investor_data(db,page,city_a,city_b,cats,objects,season,date_from,date_to,topic,characteristic)
+
+@app.get('/api/investor/{page}')
+def investor_view(data=Depends(investor_query)):
+    return data
+
+@app.get('/api/export/investor/{page}.xlsx')
+def investor_export(data=Depends(investor_query)):
+    return StreamingResponse(investor_workbook(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="lokatsiya-tour-investor-{data["page"]}.xlsx"','Cache-Control':'no-store'})
