@@ -13,13 +13,14 @@ export default function MapPanel({objects,onSelect,selectedId}:Props){
  useEffect(()=>{
   if(!ref.current)return;
   const m=new maplibregl.Map({container:ref.current,center:[60.4,57.5],zoom:5.7,style:{version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'}},layers:[{id:'osm',type:'raster',source:'osm'}]}});
-  map.current=m;m.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
+  let active=true;map.current=m;m.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
   m.on('load',async()=>{
    try{
-    const r=await fetch('/api/geojson');if(!r.ok)return;const boundary=await r.json();
+    const r=await fetch('/api/geojson');if(!r.ok)throw new Error('Граница недоступна');const boundary=await r.json();if(!active)return;
     m.addSource('region',{type:'geojson',data:boundary});
     m.addLayer({id:'region-outline',type:'line',source:'region',paint:{'line-color':'#BE3205','line-width':2.2}});
    }catch(e){console.warn('Граница региона не загружена',e)}
+   if(!active)return;
    m.addSource('spots',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
    m.addLayer({id:'spots-circle',type:'circle',source:'spots',paint:{
     'circle-radius':['interpolate',['linear'],['sqrt',['get','ratings']],0,4,50,5.5,300,7.5,1500,10,6000,14,35000,20],
@@ -40,7 +41,7 @@ export default function MapPanel({objects,onSelect,selectedId}:Props){
    });
    updateData(m,points.current,selectedRef.current);
   });
-  return()=>{m.remove();map.current=null}
+  return()=>{active=false;m.remove();map.current=null}
  },[]);
  useEffect(()=>{if(map.current?.isStyleLoaded()) updateData(map.current,objects,selectedId)},[objects,selectedId]);
  return <div ref={ref} className="map-canvas" aria-label="Интерактивная карта туристических объектов"/>;

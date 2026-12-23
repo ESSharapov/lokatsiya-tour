@@ -1,5 +1,7 @@
+import {SortableTable} from './SortableTable';
+import {ResetFilters} from './ResetFilters';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from './UnifiedChart';
 import {Download,Info,MapPinned,ThumbsUp,ThumbsDown,MessageSquare,Percent} from 'lucide-react';
 import MapPanel from './MapPanel';
 import {SentimentComparison,ChangeChart} from './ComparisonCharts';
@@ -18,8 +20,8 @@ type Matrix={id:number,name:string,reviews:number,negative_percent:number|null,l
 type Aggregate={kpi:KPI,aspects:Aspect[],problems_all:Problem[],problems_infrastructure:Problem[],objects:ObNeg[],matrix_objects:Matrix[],matrix_territories:Matrix[]};
 type PositivePoint={id:number,name:string,city_name:string,rating_count:number,reviews:number,positive:number,positive_percent:number|null,low_sample:boolean};
 type PerceptionData={interest_positive_matrix:PositivePoint[],a:Aggregate,b:Aggregate|null,comparison:{name:string,a_negative_percent:number|null,b_negative_percent:number|null,delta_pp:number|null}[],notes:string[],infra_topics:string[]};
-const accent='#BE3205',blue='#3B82F6',green='#168A5B',red='#E65345',grey='#A5A5A5';
-const n=(x:number|null|undefined,d=1)=>x==null?'—':x.toLocaleString('ru-RU',{minimumFractionDigits:0,maximumFractionDigits:d});
+const accent='#BE3205',blue='#3B82F6',green='#168A5B',red='#E65345',grey='#9CA3AF';
+const n=(x:number|null|undefined,d=2)=>x==null?'—':x.toLocaleString('ru-RU',{minimumFractionDigits:d,maximumFractionDigits:d});
 const pct2=(x:number|null|undefined)=>x==null?'—':x.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
 const median=(values:number[])=>{const a=[...values].sort((x,y)=>x-y);if(!a.length)return 0;const k=Math.floor(a.length/2);return a.length%2?a[k]:(a[k-1]+a[k])/2};
 const base={animationDuration:260,textStyle:{fontFamily:'Arial,sans-serif'},grid:{top:30,left:165,right:38,bottom:40,containLabel:false},tooltip:{trigger:'axis' as const},xAxis:{axisLabel:{color:'#677789'}},yAxis:{axisLabel:{color:'#677789'}}};
@@ -43,7 +45,7 @@ export function ObjectsTopicsPage(){
  const topicOption={...base,grid:{left:205,top:15,right:85,bottom:35},tooltip:{trigger:'axis',valueFormatter:(v:number)=>`${n(v)}%`},xAxis:{type:'value',name:'Доля отзывов, %',min:0},yAxis:{type:'category',inverse:true,data:data?.topics.map(t=>t.topic)||[],axisLabel:{width:184,overflow:'truncate'}},series:[{type:'bar',name:'Доля отзывов',data:data?.topics.map(t=>t.percent)||[],itemStyle:{color:blue},barMaxWidth:21,label:{show:true,position:'right',formatter:(p:{value:number})=>`${n(p.value,2)}%`,fontSize:11,color:'#475569'}}]};
  const heatRows=(data?.heatmap||[]).slice(0,20);
  const heatVals=heatRows.flatMap((o,i)=>o.seasons.map((s,j)=>[j,i,heatMetric==='count'?s.count:s.percent??0]));
- const heatOption={...base,tooltip:{position:'top',formatter:(p:{data:number[]})=>`${heatRows[p.data[1]]?.object_name}<br/>${['Зима','Весна','Лето','Осень'][p.data[0]]}: ${n(p.data[2])}${heatMetric==='percent'?'%':' отзывов'}`},grid:{left:210,right:65,top:17,bottom:45},xAxis:{type:'category',data:['Зима','Весна','Лето','Осень'],splitArea:{show:true}},yAxis:{type:'category',data:heatRows.map(x=>x.object_name),inverse:true,axisLabel:{width:195,overflow:'truncate'},splitArea:{show:true}},visualMap:{min:0,max:heatMetric==='percent'?100:Math.max(1,...heatVals.map(x=>x[2])),calculable:true,orient:'vertical',right:0,top:'middle',inRange:{color:['#eaf3ff','#1d4ed8']}},series:[{type:'heatmap',data:heatVals,label:{show:true,formatter:(p:{data:number[]})=>heatMetric==='count'?n(p.data[2],0):`${n(p.data[2],1)}%`,fontSize:11,color:'#172b4d',textBorderColor:'rgba(255,255,255,.7)',textBorderWidth:2}}]};
+ const heatOption={...base,tooltip:{position:'top',formatter:(p:{data:number[]})=>`${heatRows[p.data[1]]?.object_name}<br/>${['Зима','Весна','Лето','Осень'][p.data[0]]}: ${heatMetric==='percent'&&heatRows[p.data[1]]?.seasons[p.data[0]]?.percent==null?'Нет данных':heatMetric==='percent'?n(p.data[2],2)+'%':n(p.data[2],0)+' отзывов'}`},grid:{left:210,right:65,top:17,bottom:45},xAxis:{type:'category',data:['Зима','Весна','Лето','Осень'],splitArea:{show:true}},yAxis:{type:'category',data:heatRows.map(x=>x.object_name),inverse:true,axisLabel:{width:195,overflow:'truncate'},splitArea:{show:true}},visualMap:{min:0,max:heatMetric==='percent'?100:Math.max(1,...heatVals.map(x=>x[2])),calculable:true,orient:'vertical',right:0,top:'middle',inRange:{color:['#eaf3ff','#1d4ed8']}},series:[{type:'heatmap',data:heatVals,label:{show:true,formatter:(p:{data:number[]})=>heatMetric==='count'?n(p.data[2],0):heatRows[p.data[1]]?.seasons[p.data[0]]?.percent==null?'—':`${n(p.data[2],2)}%`,fontSize:11,color:'#172b4d',textBorderColor:'rgba(255,255,255,.7)',textBorderWidth:2}}]};
  const mapObjects=(data?.objects||[]).map(o=>({...o,rating_count:metric==='ratings'?o.rating_count:o.reviews_count}));
  return <div className="dynamics-page analyst-page">
   <div className="analyst-toolbar">
@@ -52,12 +54,12 @@ export function ObjectsTopicsPage(){
    <Field label="Сезон"><select value={season} onChange={e=>setSeason(e.target.value)}>{['Все','Зима','Весна','Лето','Осень'].map(s=><option key={s}>{s}</option>)}</select></Field>
    <Field label="Период с"><input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Field>
    <Field label="Период по"><input type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field>
-   <ExportButton endpoint="objects-topics.xlsx" qs={qs} name="lokatsiya-tour-objects-topics.xlsx"/>
+   <ResetFilters/><ExportButton endpoint="objects-topics.xlsx" qs={qs} name="lokatsiya-tour-objects-topics.xlsx"/>
   </div>
   <Loading busy={busy} error={error}/>
   <div className="dynamics-summary"><Kpi label="Объектов" value={n(data?.objects.length,0)}><MapPinned size={17}/></Kpi><Kpi label="Отзывов за период" value={n(data?.total_reviews,0)}><MessageSquare size={17}/></Kpi><Kpi label="Тематик в выборке" value={n(data?.topics.length,0)}/><Kpi label="Выделен объект" value={selected?data?.objects.find(x=>x.object_id===selected)?.object_name||'—':'Не выбран'}/></div>
   <div className="dynamics-grid">
-   <Card title="География интереса"><div className="analyst-small-controls"><span>Размер маркера: {metricLabel.toLowerCase()}</span></div><div className="map-frame"><MapPanel objects={mapObjects} onSelect={setSelected} selectedId={selected}/></div></Card>
+   <Card title="География интереса"><div className="analyst-small-controls"><span>Размер маркера: {metricLabel.toLowerCase()}</span></div>{mapObjects.length?<div className="map-frame"><MapPanel objects={mapObjects} onSelect={setSelected} selectedId={selected}/></div>:<Blank/>}</Card>
    <Card title="Объекты — лидеры интереса"><div className="analyst-small-controls"><select value={metric} onChange={e=>setMetric(e.target.value as 'ratings'|'reviews')}><option value="ratings">Количество оценок</option><option value="reviews">Количество отзывов</option></select></div>{rank?.length?<ReactECharts option={rankingOption} style={{height:400}} onEvents={{click:(p:{dataIndex:number})=>setSelected(rank[p.dataIndex]?.object_id||null)}}/>:<Blank/>}</Card>
    <Card title="Темы пользовательского интереса"><p className="chart-caption">Доля уникальных отзывов с темой; сумма долей может превышать 100%.</p>{data?.topics.length?<ReactECharts option={topicOption} style={{height:Math.max(360,data.topics.length*35)}}/>:<Blank/>}</Card>
    <Card title="Объекты × сезоны"><div className="analyst-small-controls"><select value={heatMetric} onChange={e=>setHeatMetric(e.target.value as 'count'|'percent')}><option value="percent">Доля отзывов объекта, %</option><option value="count">Количество отзывов</option></select></div><p className="chart-caption">Четыре сезона всегда показаны; выбранный сезон применяется к другим графикам.</p>{heatRows.length?<ReactECharts option={heatOption} style={{height:Math.max(370,heatRows.length*29)}}/>:<Blank/>}</Card>
@@ -108,7 +110,7 @@ export function ProblemsPerceptionPage(){
    <Field label="Период Б · по"><input type="date" value={toB} onChange={e=>setToB(e.target.value)}/></Field>
    <Field label="Тема"><select value={topic} onChange={e=>setTopic(e.target.value)}><option value="">Все темы</option>{extra.topics.map(t=><option key={t}>{t}</option>)}</select></Field>
    <Field label="Характеристика"><select value={characteristic} onChange={e=>setCharacteristic(e.target.value)}><option value="">Все характеристики</option>{extra.characteristics.map(c=><option key={c}>{c}</option>)}</select></Field>
-   <ExportButton endpoint="problems-perception.xlsx" qs={qs} name="lokatsiya-tour-problems-perception.xlsx"/>
+   <ResetFilters/><ExportButton endpoint="problems-perception.xlsx" qs={qs} name="lokatsiya-tour-problems-perception.xlsx"/>
   </div>
   <Loading busy={busy} error={error}/>
   <div className="dynamics-summary"><Kpi label="Количество отзывов" value={n(a?.kpi.reviews,0)}><MessageSquare size={17}/></Kpi><Kpi label="Позитивные" value={n(a?.kpi.positive,0)}><ThumbsUp size={17}/></Kpi><Kpi label="Негативные" value={n(a?.kpi.negative,0)}><ThumbsDown size={17}/></Kpi><Kpi label="Доля негатива" value={a?.kpi.negative_percent==null?'—':n(a.kpi.negative_percent)+'%'}><Percent size={17}/></Kpi></div>
@@ -118,7 +120,7 @@ export function ProblemsPerceptionPage(){
    <Card title="Наиболее частые проблемы"><div className="analyst-small-controls"><select value={problemMode} onChange={e=>setProblemMode(e.target.value as 'all'|'infra')}><option value="all">Все негативные характеристики</option><option value="infra">Инфраструктурные проблемы</option></select></div>{problemList.length?<ReactECharts option={problemOption} style={{height:Math.max(370,problemList.length*34)}}/>:<Blank/>}</Card>
    <Card title="Изменение восприятия между периодами"><p className="chart-caption">{data?.b?'Сравнение периода Б с периодом А.':'Укажите обе даты периода Б, чтобы включить сравнение.'}</p>{data?.b?<><SentimentComparison a={data.a} b={data.b}/><h3 className="comparison-subheading comparison-heading-padded">Изменение доли негатива по характеристикам</h3><ChangeChart a={data.a} b={data.b} comparison={data.comparison}/></>:<Blank text="Период Б не выбран"/>}</Card>
   </div>
-  <Card title="Туристические объекты по уровню негативного восприятия"><p className="chart-caption">Отсортировано по доле негативных отзывов; менее 10 отзывов — малая выборка.</p><div className="table-scroll analyst-table"><table><thead><tr><th>Объект</th><th>Территория</th><th>Отзывы</th><th>Негативные</th><th>Доля негатива</th><th>Частая проблема</th></tr></thead><tbody>{table.map(o=><tr key={o.object_id}><td>{o.object_name}{o.low_sample?' ⚠':''}</td><td>{o.city_name}</td><td>{o.reviews}</td><td>{o.negative}</td><td>{n(o.negative_percent)}%</td><td>{o.main_problem||'—'}</td></tr>)}</tbody></table></div></Card>
+  <Card title="Туристические объекты по уровню негативного восприятия"><p className="chart-caption">Отсортировано по доле негативных отзывов; менее 10 отзывов — малая выборка.</p><SortableTable className="table-scroll analyst-table" head={['Объект','Территория','Отзывы','Негативные','Доля негатива','Частая проблема']}>{table.map(o=><tr key={o.object_id}><td>{o.object_name}{o.low_sample?' ⚠':''}</td><td>{o.city_name}</td><td>{n(o.reviews,0)}</td><td>{n(o.negative,0)}</td><td>{o.negative_percent==null?'—':n(o.negative_percent,2)+'%'}</td><td>{o.main_problem||'—'}</td></tr>)}</SortableTable></Card>
   <Notes items={data?.notes}/>
  </div>
 }

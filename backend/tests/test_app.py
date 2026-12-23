@@ -323,7 +323,7 @@ def test_researcher_structure_and_platforms():
     client.post('/api/auth/logout')
     assert client.post('/api/auth/register',json={'email':'researcher@example.com','password':'x','role':'researcher'}).status_code==201
     assert client.post('/api/auth/login',json={'email':'researcher@example.com','password':'x'}).status_code==200
-    assert [r['id'] for r in client.get('/api/navigation').json()]==['interest_structure','territory_compare','perception_change']
+    assert [r['id'] for r in client.get('/api/navigation').json()]==['territory_compare','interest_structure','perception_change']
     r=client.get('/api/researcher/interest-structure');assert r.status_code==200,r.text
     a=r.json()['a'];assert a['kpi']['reviews']==1692 and a['kpi']['ratings']==223073 and a['kpi']['objects']==50
     assert sum(x['count'] or 0 for x in a['trend'])==1692

@@ -1,5 +1,6 @@
+import {ResetFilters} from './ResetFilters';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from './UnifiedChart';
 import {Download,Info,TrendingUp,CalendarDays,Activity} from 'lucide-react';
 import {api} from './api';
 import type {FilterChoices} from './types';
@@ -10,8 +11,8 @@ type Topic={name:string,reviews:number,percent:number};
 type Territory={id:'a'|'b',city_id:number|null,name:string,total_reviews:number,monthly:Monthly[],seasonality:Season[],max_month:string|null,max_index:number|null,min_month:string|null,min_index:number|null,topics:Topic[]};
 type Comparison={topic:string,a_count:number,a_percent:number,b_count?:number,b_percent?:number};
 type Data={date_from:string,date_to:string,coverage_from:string,coverage_to:string,series:Territory[],comparison:Comparison[],warnings:string[],method:string};
-const blue='#3B82F6',otherBlue='#1D4ED8';
-const number=(n:number|null|undefined)=>n==null?'—':n.toLocaleString('ru-RU',{maximumFractionDigits:1});
+const blue='#3B82F6',otherBlue='#1E40AF';
+const number=(n:number|null|undefined)=>n==null?'—':n.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
 function optionBase(){return {animationDuration:250,tooltip:{trigger:'axis' as const},legend:{top:1,textStyle:{fontSize:12}},grid:{left:53,right:25,top:45,bottom:45},textStyle:{fontFamily:'Inter, Arial, sans-serif'},xAxis:{axisLabel:{color:'#64748b',fontSize:11},axisLine:{lineStyle:{color:'#dbe0e6'}}},yAxis:{axisLabel:{color:'#64748b'},splitLine:{lineStyle:{color:'#eef0f3'}}}}}
 function Card({title,children}:{title:string,children:ReactNode}){return <section className="panel dynamics-card"><h2 className="panel-heading">{title}</h2>{children}</section>}
 export default function DynamicsPage(){
@@ -32,18 +33,18 @@ export default function DynamicsPage(){
     <label className="dynamics-field"><span>Территория Б</span><select value={b} onChange={e=>setB(e.target.value)}><option value="">Не выбрана</option>{cities.filter(x=>String(x.id)!==a).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
     <label className="dynamics-field"><span>Период с</span><input aria-label="Период с" type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
     <label className="dynamics-field"><span>Период по</span><input aria-label="Период по" type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
-    <button className="primary dynamics-export" disabled={exporting||busy||!data} onClick={exportExcel}><Download size={17}/>{exporting?'Формирование…':'Экспорт в Excel'}</button>
+    <ResetFilters/><button className="primary dynamics-export" disabled={exporting||busy||!data} onClick={exportExcel}><Download size={17}/>{exporting?'Формирование…':'Экспорт в Excel'}</button>
    </div>
    {error&&<div className="error-banner" role="alert">{error}</div>}
    <div className="dynamics-summary">
-    {(data?.series||[]).map((s,i)=><div className="dynamics-stat" key={s.id}><div className="dynamics-stat-label"><Activity size={17} color={i?otherBlue:blue}/>{s.name}: отзывов за период</div><div className="dynamics-stat-number">{number(s.total_reviews)}</div></div>)}
+    {(data?.series||[]).map((s,i)=><div className="dynamics-stat" key={s.id}><div className="dynamics-stat-label"><Activity size={17} color={i?otherBlue:blue}/>{s.name}: отзывов за период</div><div className="dynamics-stat-number">{s.total_reviews.toLocaleString('ru-RU')}</div></div>)}
     <div className="dynamics-stat"><div className="dynamics-stat-label"><TrendingUp size={17} color={blue}/>Максимальный индекс · А</div><div className="dynamics-stat-number">{number(data?.series[0]?.max_index)}{data?.series[0]?.max_index!=null?'%':''}</div><div className="dynamics-stat-note">{data?.series[0]?.max_month||'Недостаточно данных'}</div></div>
     <div className="dynamics-stat"><div className="dynamics-stat-label"><CalendarDays size={17} color={blue}/>Минимальный индекс · А</div><div className="dynamics-stat-number">{number(data?.series[0]?.min_index)}{data?.series[0]?.min_index!=null?'%':''}</div><div className="dynamics-stat-note">{data?.series[0]?.min_month||'Недостаточно данных'}</div></div>
    </div>
    {busy&&<div className="dynamics-loading">Обновление данных…</div>}
    <div className="dynamics-grid">
-    <Card title="Месячный профиль и индекс сезонности"><div className="chart-caption">100% — средняя дневная интенсивность отзывов за выбранный период</div><ReactECharts option={seasonOption} style={{width:'100%',height:380}} notMerge/></Card>
-    <Card title="Сравнение тематической структуры"><div className="chart-caption">Доля уникальных отзывов с темой, %; суммы по темам могут превышать 100%</div>{data?.comparison.length?<ReactECharts option={comparisonOption} style={{width:'100%',height:Math.max(380,topicLabels.length*31+105)}} notMerge/>:<div className="empty-chart">Нет тематических данных для периода</div>}</Card>
+    <Card title="Месячный профиль и индекс сезонности"><div className="chart-caption">100% — средняя дневная интенсивность отзывов за выбранный период</div>{data?.series.some(s=>s.seasonality.some(m=>m.index!=null))?<ReactECharts option={seasonOption} style={{width:'100%',height:380}} notMerge/>:<div className="empty-chart">Нет данных в выбранной выборке</div>}</Card>
+    <Card title="Сравнение тематической структуры"><div className="chart-caption">Доля уникальных отзывов с темой, %; суммы по темам могут превышать 100%</div>{data?.comparison.length?<ReactECharts option={comparisonOption} style={{width:'100%',height:Math.max(380,topicLabels.length*31+105)}} notMerge/>:<div className="empty-chart">Нет данных в выбранной выборке</div>}</Card>
    </div>
    <div className="dynamics-notes"><Info size={18}/><div><strong>О методике</strong><p>Индекс доступен для любого выбранного периода, в том числе неполного месяца. Учитывается число календарных дней в пересечении с доступным периодом отзывов. Для короткого интервала он отражает относительную активность в выборке, а не устойчивую сезонность.</p>{data?.warnings.map((w,i)=><p key={i}>{w}</p>)}</div></div>
   </div>

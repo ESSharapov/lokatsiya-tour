@@ -1,14 +1,14 @@
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from './UnifiedChart';
 
 import {fmt,percent,signed,wrapLabel,splitComparisonRows,type ReviewKPI,type AspectRow,type ComparisonRow} from './comparisonUtils';
 export {fmt,percent,wrapLabel,type ReviewKPI,type AspectRow,type ComparisonRow} from './comparisonUtils';
 type Part={kpi:ReviewKPI,aspects:AspectRow[]};
-const green='#168A5B',red='#E65345',grey='#A5A5A5',gold='#D6A53D';
+const green='#168A5B',red='#E65345',grey='#9CA3AF',gold='#F59E0B';
 function sentimentSeries(k:ReviewKPI){return [{name:'Позитивные',value:k.positive,color:green},{name:'Нейтральные',value:k.neutral,color:grey},{name:'Негативные',value:k.negative,color:red},{name:'Смешанные',value:k.mixed,color:gold}].map(s=>({...s,percent:k.reviews?100*s.value/k.reviews:0}))}
 export function SentimentComparison({a,b}:{a:Part|null|undefined,b:Part|null|undefined}){
  if(!a||!b)return <div className="empty-chart">Период Б не выбран</div>;
  const delta=(key:'positive'|'negative')=>a.kpi.reviews&&b.kpi.reviews?100*(b.kpi[key]/b.kpi.reviews-a.kpi[key]/a.kpi.reviews):null;
- return <div className="sentiment-compare">{[a,b].map((part,i)=><div key={i}><strong>Период {i?'Б':'А'} · {fmt(part.kpi.reviews)} отзывов</strong>{part.kpi.reviews?<><div className="sentiment-bar">{sentimentSeries(part.kpi).map(s=><div key={s.name} style={{width:s.percent+'%',background:s.color}} title={`${s.name}: ${percent(s.percent)}% (${s.value})`}>{s.percent>=16?`${percent(s.percent)}%`:''}</div>)}</div><div className="sentiment-values">{sentimentSeries(part.kpi).map(s=><span key={s.name}><i style={{background:s.color}}/>{percent(s.percent)}%</span>)}</div></>:<p className="chart-caption">Нет отзывов</p>}</div>)}
+ return <div className="sentiment-compare">{[a,b].map((part,i)=><div key={i}><strong>Период {i?'Б':'А'} · {fmt(part.kpi.reviews)} отзывов</strong>{part.kpi.reviews?<><div className="sentiment-bar">{sentimentSeries(part.kpi).map(s=><div key={s.name} style={{width:s.percent+'%',background:s.color}} title={`${s.name}: ${percent(s.percent)}% (${s.value})`}>{s.percent>=16?`${percent(s.percent)}%`:''}</div>)}</div><div className="sentiment-values">{sentimentSeries(part.kpi).map(s=><span key={s.name}><i style={{background:s.color}}/>{percent(s.percent)}%</span>)}</div></>:<p className="chart-caption">Нет данных в выбранной выборке</p>}</div>)}
  <div className="sentiment-legend">{sentimentSeries(a.kpi).map(s=><span key={s.name}><i style={{background:s.color}}/>{s.name}</span>)}</div><div className="sentiment-deltas">{(['positive','negative'] as const).map(key=>{const v=delta(key);return <div key={key}><span>Изменение доли {key==='positive'?'позитива':'негатива'}</span><b style={{color:v==null||v===0?grey:(key==='positive'?v>0:v<0)?green:red}}>{v==null?'—':`${signed(v)} п. п.`}</b></div>})}</div></div>;
 }
 export function ChangeChart({a,b,comparison}:{a:Part|null|undefined,b:Part|null|undefined,comparison:ComparisonRow[]}){

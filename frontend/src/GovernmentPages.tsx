@@ -1,5 +1,8 @@
+import {SortableTable} from './SortableTable';
+import {blendedText} from './chartPresentation';
+import {ResetFilters} from './ResetFilters';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from './UnifiedChart';
 import {MapPinned,MessageSquare,Star,ThumbsDown,Percent} from 'lucide-react';
 import {api} from './api';
 import type {Choice} from './types';
@@ -9,7 +12,7 @@ import TerritoryMap,{type TerritoryPoint} from './TerritoryMap';
 
 export type GovernmentTab='interest_geography'|'priorities'|'sentiment_seasons';
 const endpointByPage:Record<GovernmentTab,string>={interest_geography:'interest-geography',priorities:'priorities',sentiment_seasons:'sentiment-seasons'};
-const blue='#3B82F6',green='#168A5B',red='#E65345',grey='#A5A5A5',gold='#D6A53D';
+const blue='#3B82F6',green='#168A5B',red='#E65345',grey='#9CA3AF',gold='#F59E0B';
 const seasons=['Зима','Весна','Лето','Осень'];
 const moods=[{key:'positive',name:'Позитивные',color:green},{key:'neutral',name:'Нейтральные',color:grey},{key:'negative',name:'Негативные',color:red},{key:'mixed',name:'Смешанные',color:gold}] as const;
 const pct=(v:number|null|undefined)=>v==null?'—':percent(v)+'%';
@@ -26,9 +29,9 @@ type GovernmentData={a:Aggregate,b:Aggregate|null,comparison:ComparisonRow[],mat
 export function MultiField({label,allLabel,options,selected,onChange}:{label:string,allLabel:string,options:Choice[],selected:number[],onChange:(ids:number[])=>void}){
  return <div className="dynamics-field"><span>{label}</span><select aria-label={label} value="" onChange={e=>{const id=Number(e.target.value);if(id&&!selected.includes(id))onChange([...selected,id])}}><option value="">{selected.length?`Выбрано: ${selected.length}`:allLabel}</option>{options.filter(o=>!selected.includes(o.id)).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>{selected.length>0&&<div className="selected-categories">{selected.map(id=><button type="button" key={id} onClick={()=>onChange(selected.filter(i=>i!==id))} title="Убрать">{options.find(x=>x.id===id)?.name||id} ×</button>)}<button type="button" onClick={()=>onChange([])}>Очистить</button></div>}</div>;
 }
-export function Table({head,children,large=false}:{head:string[],children:ReactNode,large?:boolean}){return <div className={'table-scroll government-table '+(large?'government-table-large':'')}><table><thead><tr>{head.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>}
+export function Table({head,children,large=false}:{head:string[],children:ReactNode,large?:boolean}){return <SortableTable head={head} className={'table-scroll government-table '+(large?'government-table-large':'')}>{children}</SortableTable>}
 export function HorizontalBars({rows,unit,labelWidth=185,onSelect,selectedId,limitHeight=false,decimals=0}:{rows:{name:string,value:number|null,id?:number}[],unit:string,labelWidth?:number,onSelect?:(id:number)=>void,selectedId?:number|null,limitHeight?:boolean,decimals?:number}){
- if(!rows.length)return <Blank/>;
+ if(!rows.length||!rows.some(r=>r.value!=null))return <Blank/>;
  const isPercent=unit.includes('%');const max=Math.max(1,...rows.map(r=>r.value??0));
  const f=(v:number|null|undefined)=>v==null?'—':isPercent?pct(v):decimals?percent(v):fmt(v);
  const widthChars=Math.max(16,Math.floor(labelWidth/7.4));
@@ -37,16 +40,16 @@ export function HorizontalBars({rows,unit,labelWidth=185,onSelect,selectedId,lim
  return <div className={'wide-chart-scroll '+(limitHeight?'government-chart-limit':'')}><ReactECharts option={option} style={{height:Math.max(220,rows.length*rowHeight+55),minWidth:Math.max(410,labelWidth+260)}} notMerge onEvents={onSelect?{click:(p:{dataIndex:number})=>{const id=rows[p.dataIndex]?.id;if(id!=null)onSelect(id)}}:undefined}/></div>;
 }
 export function HeatTable({columns,rows,isPercent=false,unit='Количество отзывов'}:{columns:string[],rows:HeatRow[],isPercent?:boolean,unit?:string}){
- if(!rows.length||!columns.length)return <Blank/>;
+ if(!rows.length||!columns.length||!rows.some(r=>r.values.some(v=>v!=null)))return <Blank/>;
  const maximum=isPercent?100:Math.max(1,...rows.flatMap(r=>r.values.map(v=>v??0)));
  const show=(v:number|null)=>v==null?'—':isPercent?pct(v):fmt(v);
- return <><div className="heat-scroll"><table className="government-heat"><thead><tr><th> </th>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.name}><th scope="row">{r.name}</th>{columns.map((c,i)=>{const v=r.values[i]??null;const level=v==null?0:Math.min(1,v/maximum);return <td key={c} title={`${r.name} · ${c}: ${show(v)}${v==null?' (нет данных)':''}`} style={{background:v==null?'#F3F4F6':`rgba(59,130,246,${.06+.88*level})`,color:level>.6?'#FFFFFF':'#23364D'}}>{show(v)}</td>})}</tr>)}</tbody></table></div><div className="heat-legend"><span>0</span><i/><span>{show(maximum)}</span><span>{unit} · — нет данных</span></div></>;
+ return <><div className="heat-scroll"><table className="government-heat"><thead><tr><th> </th>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.name}><th scope="row">{r.name}</th>{columns.map((c,i)=>{const v=r.values[i]??null;const level=v==null?0:Math.min(1,v/maximum);return <td key={c} title={`${r.name} · ${c}: ${show(v)}${v==null?' (нет данных)':''}`} style={{background:v==null?'#F3F4F6':`rgba(59,130,246,${.06+.88*level})`,color:v==null?'#23364D':blendedText([59,130,246],.06+.88*level)}}>{show(v)}</td>})}</tr>)}</tbody></table></div><div className="heat-legend"><span>0</span><i/><span>{show(maximum)}</span><span>{unit} · — нет данных</span></div></>;
 }
 function MonthlyInterest({cities}:{cities:CityRow[]}){
  if(!cities.length)return <Blank/>;
  const months=cities[0].monthly.map(r=>r.month);const order=[...cities].sort((a,b)=>b.reviews-a.reviews||a.name.localeCompare(b.name));
  if(!order.some(c=>c.monthly.some(m=>m.count!==null)))return <Blank/>;
- const colors=['#3B82F6','#1D4ED8','#0EA5E9','#60A5FA','#475569','#0369A1','#93C5FD','#2563EB','#0891B2','#6D91BE','#155E75','#64748B'];
+ const colors=['#3B82F6','#1E40AF','#0EA5E9','#60A5FA','#475569','#0369A1','#93C5FD','#2563EB','#0891B2','#6D91BE','#155E75','#64748B'];
  const option={...base,legend:{type:'scroll',top:3,selected:Object.fromEntries(order.map((c,i)=>[c.name,i<5]))},grid:{left:55,right:25,top:48,bottom:months.length>24?75:50},xAxis:{type:'category',data:months,axisLabel:{rotate:months.length>16?35:0,fontSize:10}},yAxis:{type:'value',min:0,name:'Отзывы',axisLabel:{formatter:(v:number)=>fmt(v)}},dataZoom:months.length>24?[{type:'slider',start:0,end:100,bottom:3,height:18}]:[],series:order.map((c,i)=>({name:c.name,type:'line',connectNulls:false,symbol:'circle',symbolSize:5,itemStyle:{color:colors[i%colors.length]},lineStyle:{type:i%2?'dashed':'solid'},label:{show:months.length<=12,position:'top',fontSize:10,formatter:(p:{value:number|null})=>p.value==null?'':fmt(p.value)},data:c.monthly.map(r=>r.count)}))};
  return <><p className="chart-caption">По умолчанию показаны до пяти территорий с наибольшим количеством отзывов; остальные доступны в легенде.</p><ReactECharts option={option} style={{height:400}} notMerge/></>;
 }
@@ -92,7 +95,7 @@ function GeographyContent({a}:{a:Aggregate}){
   <Card title="География интереса"><p className="chart-caption">Маркер — населённый пункт, размер — {metricLabel.toLowerCase()}. Серый — нулевое значение. Нажатие выделяет территорию в рейтинге.</p>{a.cities.length?<div className="map-frame"><TerritoryMap points={a.cities} metric={metric} selectedId={selected} onSelect={setSelected}/></div>:<Blank/>}</Card>
   <Card title="Территории — лидеры интереса"><div className="analyst-small-controls"><select aria-label="Показатель интереса территорий" value={metric} onChange={e=>setMetric(e.target.value as 'ratings'|'reviews')}><option value="ratings">Количество оценок</option><option value="reviews">Количество отзывов</option></select></div><HorizontalBars rows={rank.map(c=>({name:c.name,value:c[metric],id:c.id}))} unit={metricLabel} onSelect={setSelected} selectedId={selected} limitHeight/></Card>
  </div>
- <Card title="Динамика интереса по территориям"><MonthlyInterest cities={a.cities}/></Card>
+ <Card title="Динамика пользовательского интереса по месяцам"><MonthlyInterest cities={a.cities}/></Card>
  <Card title="Концентрация интереса"><p className="chart-caption">Доля накопленных оценок территории в общем количестве оценок выбранных территорий.</p><HorizontalBars rows={a.cities.map(c=>({name:c.name,value:c.rating_share}))} unit="Доля оценок, %" limitHeight/></Card>
  <Card title="Сводные показатели территорий">{rank.length?<Table head={['Территория','Объекты','Оценки за всё время','Отзывы','Средний рейтинг','Доля позитива','Доля негатива','Доля оценок']} large>{rank.map(c=><tr key={c.id} className={selected===c.id?'government-selected':''}><td>{c.name}</td><td>{fmt(c.objects)}</td><td>{fmt(c.ratings)}</td><td>{fmt(c.reviews)}</td><td>{percent(c.avg_rating)}</td><td>{pct(c.positive_percent)}</td><td>{pct(c.negative_percent)}</td><td>{pct(c.rating_share)}</td></tr>)}</Table>:<Blank/>}</Card></>;
 }
@@ -111,11 +114,11 @@ function PrioritiesContent({data}:{data:GovernmentData}){
 function SeasonsContent({data}:{data:GovernmentData}){
  const [mode,setMode]=useState<'count'|'percent'>('percent');const a=data.a;
  return <><div className="dynamics-summary"><Kpi label="Отзывов · А" value={fmt(a.kpi.reviews)}><MessageSquare size={17}/></Kpi><Kpi label="Доля позитива · А" value={a.kpi.reviews?pct(100*a.kpi.positive/a.kpi.reviews):'—'}/><Kpi label="Доля негатива · А" value={pct(a.kpi.negative_percent)}/><Kpi label="Отзывов · Б" value={fmt(data.b?.kpi.reviews)}/></div>
- <div className="dynamics-grid"><Card title="Динамика тональности отзывов"><SentimentTrend a={a}/></Card><Card title="Месячный профиль и индекс сезонности"><SeasonProfile a={a}/></Card></div>
+ <div className="dynamics-grid"><Card title="Динамика общей тональности отзывов"><SentimentTrend a={a}/></Card><Card title="Месячный профиль и индекс сезонности"><SeasonProfile a={a}/></Card></div>
  <div className="dynamics-grid"><Card title="Территории × сезоны"><div className="analyst-small-controls"><select aria-label="Показатель сезонности территорий" value={mode} onChange={e=>setMode(e.target.value as 'count'|'percent')}><option value="percent">Доля отзывов территории, %</option><option value="count">Количество отзывов</option></select></div><p className="chart-caption">Период А. Доли рассчитаны внутри каждой территории.</p><HeatTable columns={seasons} rows={a.cities.map(c=>({name:c.name,values:c.seasons.map(s=>s[mode])}))} isPercent={mode==='percent'} unit={mode==='percent'?'Доля отзывов, %':'Количество отзывов'}/></Card>
  <Card title="Проблемы × сезоны"><p className="chart-caption">Период А. Уникальные отзывы с отрицательным упоминанием каждой характеристики по сезонам.</p><HeatTable columns={seasons} rows={a.seasonal_problems}/></Card></div>
  <Card title="Сравнение восприятия между периодами"><p className="chart-caption">{data.b?'Сравнение периода Б с периодом А.':'Укажите обе даты периода Б, чтобы включить сравнение.'}</p><SentimentComparison a={data.a} b={data.b}/></Card>
- <Card title="Изменение проблем между периодами"><p className="chart-caption">Изменение доли негативных упоминаний по характеристикам (Б − А), в процентных пунктах.</p><ChangeChart a={data.a} b={data.b} comparison={data.comparison}/></Card></>;
+ <Card title="Изменение доли негатива по характеристикам"><p className="chart-caption">Изменение доли негативных упоминаний по характеристикам (Б − А), в процентных пунктах.</p><ChangeChart a={data.a} b={data.b} comparison={data.comparison}/></Card></>;
 }
 
 export default function GovernmentPage({page}:{page:GovernmentTab}){
@@ -137,7 +140,7 @@ export default function GovernmentPage({page}:{page:GovernmentTab}){
    <Field label={seasonal?'Период А · по':'Период по'}><input type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field>
    {seasonal&&<><Field label="Период Б · с"><input type="date" value={fromB} onChange={e=>setFromB(e.target.value)}/></Field><Field label="Период Б · по"><input type="date" value={toB} onChange={e=>setToB(e.target.value)}/></Field></>}
    {!geography&&<><Field label="Тема"><select value={topic} onChange={e=>{setTopic(e.target.value);setCharacteristic('')}}><option value="">Все темы</option>{extra.topics.map(t=><option key={t}>{t}</option>)}</select></Field><Field label="Характеристика"><select value={characteristic} onChange={e=>setCharacteristic(e.target.value)}><option value="">Все характеристики</option>{extra.characteristics.map(c=><option key={c}>{c}</option>)}</select></Field></>}
-   <ExportButton endpoint={'government/'+endpoint+'.xlsx'} qs={qs} name={'lokatsiya-tour-government-'+endpoint+'.xlsx'} disabled={busy||invalid||!data}/>
+   <ResetFilters/><ExportButton endpoint={'government/'+endpoint+'.xlsx'} qs={qs} name={'lokatsiya-tour-government-'+endpoint+'.xlsx'} disabled={busy||invalid||!data}/>
   </div>
   <Loading busy={busy} error={error}/>
   {data&&!invalid&&<>{geography?<GeographyContent a={data.a}/>:priorities?<PrioritiesContent data={data}/>:<SeasonsContent data={data}/>}<Notes items={data.notes}/></>}

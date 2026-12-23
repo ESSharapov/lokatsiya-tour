@@ -28,7 +28,7 @@ ROLE_TABS = {
     'tourist_analyst': [('objects_topics', 'Объекты и темы интереса', 'map-pinned'), ('territory_dynamics', 'Динамика и сравнение территорий', 'chart-no-axes-combined'), ('problems_perception', 'Проблемы и восприятие', 'message-circle')],
     'government': [('interest_geography', 'Динамика и география интереса', 'map'), ('priorities', 'Проблемы и приоритеты развития', 'construction'), ('sentiment_seasons', 'Сезонность и динамика восприятия', 'calendar-days')],
     'investor': [('location_trends', 'Сравнение локаций: интерес и тренды', 'chart-no-axes-combined'), ('object_seasons', 'Объекты и сезонность', 'trending-up'), ('potential', 'Сильные стороны и потенциал развития', 'building-2')],
-    'researcher': [('interest_structure', 'Динамика и структура интереса', 'chart-no-axes-combined'), ('territory_compare', 'Сравнение территорий', 'layers'), ('perception_change', 'Динамика восприятия', 'message-circle')],
+    'researcher': [('territory_compare', 'Сравнение территорий', 'layers'), ('interest_structure', 'Динамика и структура интереса', 'chart-no-axes-combined'), ('perception_change', 'Динамика восприятия', 'message-circle')],
 }
 ROLE_NAMES = {
     'tourist_analyst': 'Аналитик туристической организации',

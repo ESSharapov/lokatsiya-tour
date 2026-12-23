@@ -1,3 +1,4 @@
+import {ResetContext} from './ResetFilters';
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 import {
@@ -88,7 +89,7 @@ export function OverviewPage(){
  </div>
 }
 function App(){
- const [user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[nav,setNav]=useState<NavItem[]>([]),[tab,setTab]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[profileOpen,setProfileOpen]=useState(false);
+ const [user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[nav,setNav]=useState<NavItem[]>([]),[tab,setTab]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[profileOpen,setProfileOpen]=useState(false),[resetVersion,setResetVersion]=useState(0);
  useEffect(()=>{api<User>('/auth/me').then(setUser).catch(()=>{}).finally(()=>setLoading(false))},[]);
  useEffect(()=>{if(!user)return;api<NavItem[]>('/navigation').then(x=>{setNav(x);setTab(t=>x.some(y=>y.id===t)?t:(x[0]?.id||''))}).catch(()=>{})},[user]);
  async function logout(){await api('/auth/logout',{method:'POST'}).catch(()=>{});setUser(null);setNav([]);setTab('')}
@@ -103,7 +104,8 @@ function App(){
   </aside>
   {mobileMenu&&<button className="mobile-shade" aria-label="Закрыть меню" onClick={()=>setMobileMenu(false)}/>}
   <main className="workspace"><div className="mobile-header"><button onClick={()=>setMobileMenu(true)} aria-label="Открыть меню"><Menu/></button><img src="/logo.png" alt=""/><strong>Локация Тур</strong></div>
-   {user.role==='tourist_analyst'&&tab==='territory_dynamics'?<DynamicsPage/>:user.role==='tourist_analyst'&&tab==='objects_topics'?<ObjectsTopicsPage/>:user.role==='tourist_analyst'&&tab==='problems_perception'?<ProblemsPerceptionPage/>:user.role==='government'&&(tab==='interest_geography'||tab==='priorities'||tab==='sentiment_seasons')?<GovernmentPage key={tab} page={tab}/>:user.role==='investor'&&(tab==='location_trends'||tab==='object_seasons'||tab==='potential')?<InvestorPage key={tab} page={tab}/>:user.role==='researcher'&&(tab==='interest_structure'||tab==='territory_compare'||tab==='perception_change')?<ResearcherPage key={tab} page={tab}/>:<div className="empty-section"><div className="empty-icon"><LayoutGrid size={30}/></div><h2>{nav.find(x=>x.id===tab)?.title||'Раздел'}</h2><p>Раздел пока не заполнен.</p></div>}
+   <ResetContext.Provider value={()=>setResetVersion(v=>v+1)}><div className="page-body" key={`${user.role}:${tab}:${resetVersion}`}>{user.role==='tourist_analyst'&&tab==='territory_dynamics'?<DynamicsPage/>:user.role==='tourist_analyst'&&tab==='objects_topics'?<ObjectsTopicsPage/>:user.role==='tourist_analyst'&&tab==='problems_perception'?<ProblemsPerceptionPage/>:user.role==='government'&&(tab==='interest_geography'||tab==='priorities'||tab==='sentiment_seasons')?<GovernmentPage key={tab} page={tab}/>:user.role==='investor'&&(tab==='location_trends'||tab==='object_seasons'||tab==='potential')?<InvestorPage key={tab} page={tab}/>:user.role==='researcher'&&(tab==='interest_structure'||tab==='territory_compare'||tab==='perception_change')?<ResearcherPage key={tab} page={tab}/>:<div className="empty-section"><div className="empty-icon"><LayoutGrid size={30}/></div><h2>{nav.find(x=>x.id===tab)?.title||'Раздел'}</h2><p>Раздел пока не заполнен.</p></div>}
+   </div></ResetContext.Provider>
   </main>
  </div>;
 }

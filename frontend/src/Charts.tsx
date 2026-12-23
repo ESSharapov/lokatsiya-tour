@@ -1,4 +1,4 @@
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from './UnifiedChart';
 import type {Overview} from './types';
 import {CATEGORY_COLORS} from './types';
 
